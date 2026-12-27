@@ -55,6 +55,14 @@ public record AppleRouting(
         return isBlank(sourceCalendar) ? "" : sourceCalendar;
     }
 
+    /**
+     * The type of a row created from an event the user added in that calendar: {@code AGENDA} in the
+     * calendar agenda entries are written to (ADR-009), {@code ACTIVITY} anywhere else.
+     */
+    public String typeOfNewEvent(String calendarName) {
+        return calendarName != null && calendarName.equals(calendarNames.get("AGENDA")) ? "AGENDA" : "ACTIVITY";
+    }
+
     /** Whether the core may write to that list or calendar. */
     public boolean allows(CommandType kind, String name) {
         return name != null && (readContainers(kind).contains(name)

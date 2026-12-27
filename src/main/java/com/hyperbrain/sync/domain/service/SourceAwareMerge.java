@@ -116,10 +116,11 @@ public final class SourceAwareMerge {
      * @return the merged state to process and persist
      */
     public static ExecutableSnapshot mergeCalendarEvent(ExecutableSnapshot current, UUID id,
-                                                        UUID userId, CalendarEventPayload p) {
+                                                        UUID userId, CalendarEventPayload p,
+                                                        String newType) {
         if (current == null) {
             return new ExecutableSnapshot(id, userId, null, null,
-                p.title(), p.notes(), "ACTIVITY", STATUS_TODO,
+                p.title(), p.notes(), newType, STATUS_TODO,
                 null, null, null, false, null,
                 p.startTime(), p.endTime(), p.calendarName(), null, null, null, false, null);
         }

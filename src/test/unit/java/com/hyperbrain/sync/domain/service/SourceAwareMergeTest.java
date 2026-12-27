@@ -161,7 +161,7 @@ class SourceAwareMergeTest {
                 .impact(4).build();
 
             ExecutableSnapshot merged = SourceAwareMerge.mergeCalendarEvent(current, ID, USER_ID,
-                event("Meeting", START, DUE, "Work"));
+                event("Meeting", START, DUE, "Work"), "ACTIVITY");
 
             assertThat(merged.type()).isEqualTo("AGENDA");
             assertThat(merged.status()).isEqualTo("IN_PROGRESS");
@@ -175,7 +175,7 @@ class SourceAwareMergeTest {
         @DisplayName("without a current row the payload creates an ACTIVITY")
         void creates_activity_when_unmapped() {
             ExecutableSnapshot merged = SourceAwareMerge.mergeCalendarEvent(null, ID, USER_ID,
-                event("Meeting", START, DUE, "Work"));
+                event("Meeting", START, DUE, "Work"), "ACTIVITY");
 
             assertThat(merged.type()).isEqualTo("ACTIVITY");
             assertThat(merged.status()).isEqualTo("TODO");

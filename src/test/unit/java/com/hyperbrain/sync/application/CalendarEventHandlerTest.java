@@ -305,6 +305,16 @@ class CalendarEventHandlerTest {
         verifyNoInteractions(outboxRepo, containment, priorityReflector);
     }
 
+    @Test
+    @DisplayName("a change to an event that was never linked creates nothing")
+    void update_of_unlinked_event_is_ignored() {
+        handler.handle(calendarEvent("EKEvent-old", Operation.UPDATED, calendarPayload("Work")));
+
+        verify(executableRepo, never()).upsert(any());
+        verify(syncMappingRepo, never()).insert(any());
+        verifyNoInteractions(outboxRepo);
+    }
+
     private static SentinelEvent calendarEvent(String entityId, Operation op, String payload) {
         return new SentinelEvent(
             "1", UUID.randomUUID().toString(), "APPLE",

@@ -274,7 +274,7 @@ class CalendarEventHandlerIT {
         // outcome: a wrong merge is unrecoverable, a duplicate is visible and fixable.
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
             assertThat(queryExecutable(incomingId)).isNotNull());
-        assertThat(queryExecutable(incomingId)).containsEntry("type", "ACTIVITY");
+        assertThat(queryExecutable(incomingId)).containsEntry("type", "AGENDA");
         assertThat(localIdOf(incomingId)).isNotIn(first, second);
     }
 

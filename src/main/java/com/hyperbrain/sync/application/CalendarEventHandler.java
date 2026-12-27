@@ -141,6 +141,13 @@ public class CalendarEventHandler implements IEventHandler {
 
         // An unmapped event may still be one of ours under a new identifier (see adoptEcho).
         Optional<UUID> adopted = existing.isEmpty() ? adoptEcho(event, payload) : Optional.empty();
+        // Only a new event creates a row. A change to one the core never linked (it predates the
+        // sync, or a series moved on to its next occurrence) is not a request to import it.
+        if (existing.isEmpty() && adopted.isEmpty() && event.operation() == Operation.UPDATED) {
+            log.info("CALENDAR_EVENT {} changed but was never linked; event {} discarded",
+                event.entityId(), event.eventId());
+            return;
+        }
 
         UUID executableId = existing.map(SyncMapping::localId)
             .or(() -> adopted)
@@ -149,7 +156,8 @@ public class CalendarEventHandler implements IEventHandler {
             ? snapshotRepo.findExecutable(executableId).orElse(null)
             : null;
         ExecutableSnapshot merged =
-            SourceAwareMerge.mergeCalendarEvent(current, executableId, defaultUserId, payload);
+            SourceAwareMerge.mergeCalendarEvent(current, executableId, defaultUserId, payload,
+                routing.typeOfNewEvent(payload.calendarName()));
         ExecutableSnapshot processed =
             domainChangeProcessor.process(current, merged, ExternalSystem.APPLE);
         // See ReminderEventHandler: an echo that changes nothing only refreshes the mapping.
