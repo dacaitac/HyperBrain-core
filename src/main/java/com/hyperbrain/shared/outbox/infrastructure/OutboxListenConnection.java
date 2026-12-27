@@ -29,16 +29,16 @@ import java.util.Properties;
  * virtual thread.
  *
  * <p>If the connection fails the receive loop exits and logs the error; recovery is provided
- * by the backup scheduler poll (default 30 s, {@code app.outbox.poll-interval-ms}).
+ * by the backup scheduler poll (default 30 s, {@code sync.outbox-relay.poll-interval-ms}).
  *
- * <p>Enabled via {@code app.outbox.notify-listen-enabled=true} (default). Disabled in the
+ * <p>Runs while the outbox relay and its {@code listen-enabled} setting are on. Disabled in the
  * integration-test profile so {@code OutboxWorkerIT} can drive {@code drainBatch()} manually
  * without async interference.
  */
 @Component
 @ConditionalOnProperty(
-    prefix = "app.outbox", name = "notify-listen-enabled",
-    havingValue = "true", matchIfMissing = true
+    name = {"app.features.sync.outbox-relay.enabled", "app.features.sync.outbox-relay.listen-enabled"},
+    havingValue = "true"
 )
 public class OutboxListenConnection implements SmartLifecycle {
 

@@ -6,13 +6,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Triggers the raw telemetry retention sweep (ADR-016). Separated from
- * {@link TelemetryRetentionService} so integration tests can drive {@code purgeExpired()} directly;
- * the bean is switched off via {@code app.telemetry.retention.scheduling-enabled=false} in the
- * integration-test profile. Mirrors {@code OutboxScheduler}.
+ * {@link TelemetryRetentionService} so integration tests can drive {@code purgeExpired()} directly.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.telemetry.retention", name = "scheduling-enabled",
-    havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.features.telemetry.retention.enabled", havingValue = "true")
 class TelemetryRetentionScheduler {
 
     private final TelemetryRetentionService retentionService;
@@ -21,7 +18,9 @@ class TelemetryRetentionScheduler {
         this.retentionService = retentionService;
     }
 
-    @Scheduled(cron = "${app.telemetry.retention.cron:0 45 3 * * *}")
+    @Scheduled(
+        cron = "${app.features.telemetry.retention.cron}",
+        zone = "${app.features.telemetry.retention.zone}")
     public void purge() {
         retentionService.purgeExpired();
     }

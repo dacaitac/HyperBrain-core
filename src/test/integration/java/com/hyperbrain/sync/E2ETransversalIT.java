@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.outbox.OutboxWorker;
 import com.hyperbrain.support.DataFixture;
 import com.hyperbrain.support.IntegrationTest;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * WireMock Notion stub must receive no calls (RF-17 loop protection).
  *
  * <p>The consumer is invoked directly (not via SQS) to avoid competing-listener interference
- * with other IT classes that enable {@code app.sync.consumer.enabled}. The outbox worker runs
+ * with other IT classes that turn their listeners on. The outbox worker runs
  * synchronously via {@link OutboxWorker#drainBatch()}, keeping assertions deterministic.
  */
 @IntegrationTest
@@ -62,7 +63,8 @@ class E2ETransversalIT {
     @DynamicPropertySource
     static void notionProperties(DynamicPropertyRegistry registry) {
         NOTION.start();
-        registry.add("app.sync.notion.enabled", () -> "true");
+        registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
         registry.add("app.sync.notion.base-url", NOTION::baseUrl);
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.tasks-data-source-id", () -> TASKS_DS);
@@ -85,12 +87,13 @@ class E2ETransversalIT {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private SyncEventIngestionService ingestionService;
     @Autowired private NotionEnvelopeNormalizer normalizer;
+    @Autowired private FeatureFlags features;
 
     private SqsConsumer consumer;
 
     @BeforeEach
     void cleanState() throws Exception {
-        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer);
+        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer, features);
         jdbcTemplate.update("DELETE FROM outbox_events");
         jdbcTemplate.update("DELETE FROM sync_write_commands");
         jdbcTemplate.update("DELETE FROM sync_mappings");
@@ -261,8 +264,8 @@ class E2ETransversalIT {
     }
 
     @Test
-    @DisplayName("B3 — Notion TASK completed triggers DELETED WriteCommand to Apple (E2E-B3)")
-    void notion_task_completed_triggers_apple_deletion() throws Exception {
+    @DisplayName("B3 — Notion TASK completed checks its reminder off in Apple and keeps it (E2E-B3)")
+    void notion_task_completed_checks_the_reminder_off() throws Exception {
         String pageId = newPageId();
         String appleEntityId = "EKReminder-" + UUID.randomUUID();
         UUID localId = UUID.randomUUID();
@@ -274,14 +277,12 @@ class E2ETransversalIT {
         consumer.onMessage(notionAutomation(pageId, taskPage(pageId, "Task B3", "Done", true)));
         outboxWorker.drainBatch();
 
-        // DONE in PG removes the item from Apple rather than marking it completed:
-        // the completed reminder would otherwise remain visible in the "Completed" section.
         Message<String> msg = receiveOne(COMMANDS_QUEUE).orElseThrow(
-            () -> new AssertionError("Expected DELETED WriteCommand on apple-commands.fifo"));
+            () -> new AssertionError("Expected UPDATED WriteCommand on apple-commands.fifo"));
         JsonNode cmd = objectMapper.readTree(msg.getPayload());
-        assertThat(cmd.path("operation").asText()).isEqualTo("DELETED");
+        assertThat(cmd.path("operation").asText()).isEqualTo("UPDATED");
         assertThat(cmd.path("entity_id").asText()).isEqualTo(appleEntityId);
-        assertThat(cmd.path("payload").isMissingNode() || cmd.path("payload").isNull()).isTrue();
+        assertThat(cmd.path("payload").path("completed").asBoolean()).isTrue();
         // RF-17: the NOTION event never bounces; the only Notion write is the SYSTEM score reflection
         assertThat(NOTION.findAll(postRequestedFor(urlPathEqualTo("/v1/pages")))).isEmpty();
     }

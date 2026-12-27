@@ -50,4 +50,15 @@ public interface CoreExecutableRepository {
      * @param snapshot the state to persist
      */
     void upsert(ExecutableSnapshot snapshot);
+    /**
+     * Sets {@code core_execution_profile.estimated_minutes}, creating the profile row if needed.
+     */
+    void updateEstimatedMinutes(UUID executableId, int minutes);
+
+    /**
+     * Mirrors the read-only tracking properties of a Notion task. A null argument keeps the stored
+     * value; an empty string clears {@code finished_on} or {@code ticket_ref}.
+     */
+    void updateTrackingFields(UUID executableId, Boolean blocked, Boolean keep,
+                              String finishedOn, String ticketRef);
 }

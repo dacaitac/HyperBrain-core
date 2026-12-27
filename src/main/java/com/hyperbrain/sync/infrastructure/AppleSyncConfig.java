@@ -1,13 +1,20 @@
 package com.hyperbrain.sync.infrastructure;
 
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.hyperbrain.shared.features.FeaturesProperties;
+import com.hyperbrain.sync.domain.model.AppleRouting;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Binds {@link AppleCalendarProperties}. Unlike the Notion beans, the Apple write-back always
- * runs (there is no {@code enabled} gate), so this configuration is unconditional.
- */
+/** Translates the Apple configuration into the sync domain. */
 @Configuration
-@EnableConfigurationProperties(AppleCalendarProperties.class)
 public class AppleSyncConfig {
+
+    @Bean
+    AppleRouting appleRouting(FeaturesProperties features) {
+        FeaturesProperties.AppleScope scope = features.sync().appleScope();
+        FeaturesProperties.AppleOutbound outbound = features.sync().appleOutbound();
+        return new AppleRouting(
+            scope.reminderLists(), scope.calendars(),
+            outbound.defaultReminderList(), outbound.shoppingList(), outbound.calendarNames());
+    }
 }

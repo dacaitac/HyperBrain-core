@@ -1,5 +1,7 @@
 package com.hyperbrain.prioritizer.application;
 
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
@@ -40,6 +42,10 @@ import java.util.UUID;
  *       may inspect the return value to decide whether the score moved.
  * </ul>
  *
+ * <p><b>With {@code prioritizer.on-ingestion} off</b> nothing is rescored and no score reflection is
+ * staged. The completion re-assertion still is: keeping Status and Complete consistent in Notion is
+ * synchronization, not prioritization.
+ *
  * <p>The SYSTEM append happens inside the caller's ingestion transaction (the append is a plain
  * {@code INSERT} on {@code outbox_events}), preserving the Transactional Outbox guarantee: the
  * persisted score and its reflection commit together or not at all.
@@ -68,11 +74,14 @@ public class OnIngestionPriorityReflector {
 
     private final PrioritizerService prioritizerService;
     private final OutboxRepository outboxRepo;
+    private final FeatureFlags features;
 
     public OnIngestionPriorityReflector(PrioritizerService prioritizerService,
-                                        OutboxRepository outboxRepo) {
+                                        OutboxRepository outboxRepo,
+                                        FeatureFlags features) {
         this.prioritizerService = prioritizerService;
         this.outboxRepo = outboxRepo;
+        this.features = features;
     }
 
     /**
@@ -88,8 +97,8 @@ public class OnIngestionPriorityReflector {
      * @param executableId the just-upserted executable to rescore
      * @param origin       the external system that produced the inbound change; decides whether a
      *                     SYSTEM reflection event is staged
-     * @return {@code true} if a SYSTEM {@code ExecutableUpdatedEvent} was staged (NOTION origin),
-     *         {@code false} for all other origins
+     * @return {@code true} if a SYSTEM {@code ExecutableUpdatedEvent} was staged (NOTION origin
+     *         only), {@code false} otherwise
      */
     public boolean reflect(UUID executableId, ExternalSystem origin) {
         return reflect(executableId, origin, false);
@@ -119,14 +128,18 @@ public class OnIngestionPriorityReflector {
      * @param reAssertCompletion whether to also re-assert Status/Complete onto Notion (NOTION origin
      *                          only); pass {@code true} when the page's completion is out of sync with
      *                          the canonical row
-     * @return {@code true} if a SYSTEM {@code ExecutableUpdatedEvent} was staged (NOTION origin),
-     *         {@code false} for all other origins
+     * @return {@code true} if a SYSTEM {@code ExecutableUpdatedEvent} was staged (NOTION origin
+     *         only), {@code false} otherwise
      */
     public boolean reflect(UUID executableId, ExternalSystem origin, boolean reAssertCompletion) {
-        RescoreResult result = prioritizerService.rescore(executableId);
+        boolean rescoring = features.isEnabled(Feature.PRIORITY_ON_INGESTION);
+        boolean scoreMoved = rescoring && prioritizerService.rescore(executableId).moved();
         if (mirrorsOwnChangeToNotion(origin)) {
             // APPLE/SYSTEM origins: their own outbox events are propagated to Notion by the
             // propagator — no extra SYSTEM event is needed. The score is still persisted above.
+            return false;
+        }
+        if (!rescoring && !reAssertCompletion) {
             return false;
         }
         String payload = reAssertCompletion ? CANONICAL_REFLECTION_PAYLOAD : SCORE_REFLECTION_PAYLOAD;
@@ -134,7 +147,7 @@ public class OnIngestionPriorityReflector {
             executableId.toString(), EXECUTABLE_UPDATED_EVENT, payload, SYSTEM_SOURCE,
             OffsetDateTime.now()));
         log.debug("Staged SYSTEM reflection for executable {} ({} ingestion, score moved={}, "
-            + "completion re-asserted={})", executableId, origin, result.moved(), reAssertCompletion);
+            + "completion re-asserted={})", executableId, origin, scoreMoved, reAssertCompletion);
         return true;
     }
 

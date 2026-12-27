@@ -1,6 +1,7 @@
 package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.shared.messaging.ExternalSystem;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.DisplayName;
@@ -11,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("CompletionReactivationRule (DR-02)")
 class CompletionReactivationRuleTest {
 
-    private final CompletionReactivationRule rule = new CompletionReactivationRule();
+    private final CompletionReactivationRule rule = new CompletionReactivationRule(TestFeatures.ALL_ON);
 
     @Test
     @DisplayName("DONE → uncheck → IN_PROGRESS: work already started does not restart from scratch")

@@ -1,6 +1,7 @@
 package com.hyperbrain.sync.domain.model;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 /**
@@ -62,4 +63,41 @@ public record ExecutableSnapshot(
     boolean systemGenerated,
     UUID containerBlockId
 ) {
+
+    /**
+     * Whether persisting this snapshot over another would change anything. Differences the row cannot
+     * express do not count: the same instant in another offset, an absent text against an empty one, an
+     * absent importance against false.
+     *
+     * @param other the state to compare with; null when there is none
+     * @return true when both describe the same row content
+     */
+    public boolean sameStateAs(ExecutableSnapshot other) {
+        return other != null && normalized().equals(other.normalized());
+    }
+
+    /** This state in another list or calendar. */
+    ExecutableSnapshot withSourceCalendar(String sourceCalendar) {
+        return new ExecutableSnapshot(
+            id, userId, parentId, cycleId, name, description, type, status,
+            priorityScore, urgencyScore, effortScore, isImportant, frequency,
+            startTime, endTime, sourceCalendar,
+            energyDrain, mentalLoad, impact, systemGenerated, containerBlockId);
+    }
+
+    private ExecutableSnapshot normalized() {
+        return new ExecutableSnapshot(
+            id, userId, parentId, cycleId, name, blankToNull(description), type, status,
+            priorityScore, urgencyScore, effortScore, Boolean.TRUE.equals(isImportant), frequency,
+            toUtc(startTime), toUtc(endTime), blankToNull(sourceCalendar),
+            energyDrain, mentalLoad, impact, systemGenerated, containerBlockId);
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    private static OffsetDateTime toUtc(OffsetDateTime instant) {
+        return instant == null ? null : instant.withOffsetSameInstant(ZoneOffset.UTC);
+    }
 }

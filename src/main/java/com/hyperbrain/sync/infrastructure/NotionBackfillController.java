@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * SentinelAPI {@code /resync}. Thin controller: delegates and serializes the summary.
  */
 @RestController
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-backfill-endpoint.enabled", havingValue = "true")
 class NotionBackfillController {
 
     private final NotionBackfillService backfillService;

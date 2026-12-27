@@ -5,13 +5,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Schedules the {@link OutboxWorker} triggers. Separated from the worker so that tests can drive
- * {@code drainBatch()} deterministically: the bean is switched off via
- * {@code app.outbox.scheduling-enabled=false} in the integration-test profile, and the poll
- * interval is intentionally kept simple ({@code @Scheduled}, no async executor) for the MVP.
+ * Backup trigger of the {@link OutboxWorker}: recovers the events a dropped LISTEN/NOTIFY connection
+ * did not announce.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.outbox", name = "scheduling-enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.features.sync.outbox-relay.enabled", havingValue = "true")
 public class OutboxScheduler {
 
     private final OutboxWorker worker;
@@ -20,13 +18,8 @@ public class OutboxScheduler {
         this.worker = worker;
     }
 
-    @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:2000}")
+    @Scheduled(fixedDelayString = "${app.features.sync.outbox-relay.poll-interval-ms}")
     public void poll() {
         worker.drainBatch();
-    }
-
-    @Scheduled(cron = "${app.outbox.purge-cron:0 0 3 * * *}")
-    public void purge() {
-        worker.purgeExpired();
     }
 }

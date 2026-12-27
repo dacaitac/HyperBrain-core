@@ -4,6 +4,8 @@ import com.hyperbrain.core.application.rule.EndTimeInvariantRule;
 import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
+import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
 import com.hyperbrain.sync.domain.model.EntityType;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
@@ -23,10 +25,13 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
-import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,6 +52,9 @@ class CalendarEventHandlerTest {
     private WriteCommandLogRepository commandLogRepo;
     private CalendarEventHandler handler;
 
+    private static final AppleRouting ROUTING = new AppleRouting(
+        List.of(), List.of("Work", "Personal", "DanielC"), "", "", Map.of());
+
     private static final UUID USER_ID =
         UUID.fromString("00000000-0000-0000-0000-000000000001");
 
@@ -62,10 +70,14 @@ class CalendarEventHandlerTest {
         // No write of ours matches, unless a test says otherwise: an inbound event is a new one.
         when(commandLogRepo.findCalendarWriteByContent(any(), any(), any(), any()))
             .thenReturn(Optional.empty());
+        handler = newHandler(ROUTING);
+    }
+
+    private CalendarEventHandler newHandler(AppleRouting routing) {
         PayloadParser parser = new PayloadParser(new ObjectMapper().registerModule(new JavaTimeModule()));
-        handler = new CalendarEventHandler(executableRepo, snapshotRepo, syncMappingRepo,
-            outboxRepo, new EndTimeInvariantRule()::apply, priorityReflector, parser,
-            containment, commandLogRepo, USER_ID, Duration.ofMinutes(10));
+        return new CalendarEventHandler(executableRepo, snapshotRepo, syncMappingRepo,
+            outboxRepo, new EndTimeInvariantRule(TestFeatures.ALL_ON)::apply, priorityReflector, parser, routing,
+            containment, commandLogRepo, USER_ID, TestFeatures.shipped());
     }
 
     @Test
@@ -245,6 +257,29 @@ class CalendarEventHandlerTest {
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Operation.class)
+    @DisplayName("with no calendar in scope, no calendar event changes anything")
+    void nothing_comes_in_without_calendars(Operation operation) {
+        // Given
+        handler = newHandler(new AppleRouting(List.of("Reminders"), List.of(), "Reminders", "Compras", Map.of()));
+        UUID localId = UUID.randomUUID();
+        if (operation == Operation.DELETED) {
+            when(syncMappingRepo.findByExternalSystemAndId("APPLE", "EKEvent-9"))
+                .thenReturn(Optional.of(syncMapping("EKEvent-9", localId, "any")));
+            when(executableRepo.findById(localId)).thenReturn(Optional.of(executable(localId)));
+        }
+
+        // When
+        handler.handle(calendarEvent("EKEvent-9", operation,
+            operation == Operation.DELETED ? null : calendarPayload("Work")));
+
+        // Then
+        verify(executableRepo, never()).deleteById(any());
+        verify(executableRepo, never()).upsert(any());
+        verifyNoInteractions(outboxRepo, containment, priorityReflector);
+    }
 
     private static SentinelEvent calendarEvent(String entityId, Operation op, String payload) {
         return new SentinelEvent(

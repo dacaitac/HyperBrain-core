@@ -25,6 +25,13 @@ public final class NotionSchema {
     public static final String PROP_PRIORITY_SCORE = "Priority Score";
     public static final String PROP_URGENCE = "Urgence";
     public static final String PROP_EFFORT = "Effort";
+    public static final String PROP_CYCLE_STATUS = "Estado";
+    // Read-only for the system: mirrored into the database, never written back.
+    public static final String PROP_BLOCKED = "Bloqueado";
+    public static final String PROP_FINISHED_ON = "Terminado";
+    public static final String PROP_TICKET_ID = "Ticket ID";
+    public static final String PROP_KEEP = "Conservar";
+    public static final String PROP_METRIC = "Métrica";
     public static final String PROP_IMPACT = "Impact";
     public static final String PROP_ENERGY = "Energy";
     public static final String PROP_MENTAL_LOAD = "Mental Load";

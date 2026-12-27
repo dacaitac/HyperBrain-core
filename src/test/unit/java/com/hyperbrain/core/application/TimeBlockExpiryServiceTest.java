@@ -3,8 +3,10 @@ package com.hyperbrain.core.application;
 import com.hyperbrain.core.domain.model.TimeBlockExecutable;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.core.domain.port.out.TimeBlockExecutableRepository;
+import com.hyperbrain.shared.features.Feature;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ class TimeBlockExpiryServiceTest {
     private TimeBlockExecutableRepository timeBlockRepo;
     private OutboxRepository outboxRepo;
     private OverdueSweepService sweepService;
+    private ExecutableStateRepository stateRepo;
     private TimeBlockExpiryService service;
 
     @BeforeEach
@@ -44,9 +47,10 @@ class TimeBlockExpiryServiceTest {
         timeBlockRepo = mock(TimeBlockExecutableRepository.class);
         outboxRepo = mock(OutboxRepository.class);
         sweepService = mock(OverdueSweepService.class);
-        ExecutableStateRepository stateRepo = mock(ExecutableStateRepository.class);
+        stateRepo = mock(ExecutableStateRepository.class);
         when(stateRepo.findUserZone(USER)).thenReturn(ZoneOffset.UTC);
-        service = new TimeBlockExpiryService(timeBlockRepo, outboxRepo, sweepService, stateRepo);
+        service = new TimeBlockExpiryService(timeBlockRepo, outboxRepo, sweepService, stateRepo,
+            TestFeatures.ALL_ON);
     }
 
     @Test
@@ -104,5 +108,22 @@ class TimeBlockExpiryServiceTest {
     private static TimeBlockExecutable block(String origin) {
         return new TimeBlockExecutable(BLOCK, USER, null, START, END,
             TimeBlockExecutable.STATUS_IN_PROGRESS, origin, null, null);
+    }
+
+    @Test
+    @DisplayName("with block-closure-release off, the block closes but keeps its members")
+    void members_are_kept_when_the_release_is_off() {
+        // Given
+        service = new TimeBlockExpiryService(timeBlockRepo, outboxRepo, sweepService, stateRepo,
+            feature -> feature != Feature.BLOCK_CLOSURE_RELEASE);
+        when(timeBlockRepo.lockOpenExpired(NOW)).thenReturn(List.of(block("PLANNER")));
+        when(timeBlockRepo.settle(any(), any(), any(), any())).thenReturn(true);
+
+        // When
+        int closed = service.expireDueBlocks(NOW);
+
+        // Then
+        assertThat(closed).isEqualTo(1);
+        verifyNoInteractions(sweepService);
     }
 }

@@ -5,6 +5,7 @@ import com.hyperbrain.sync.domain.model.SentinelEvent;
 import com.hyperbrain.sync.domain.port.in.IEventHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
  * A future iteration may persist list metadata if the product requires it.
  */
 @Component
+@ConditionalOnProperty(name = "app.features.sync.apple-inbound.enabled", havingValue = "true")
 public class ReminderListEventHandler implements IEventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderListEventHandler.class);

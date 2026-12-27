@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and the DEGRADED fallback — is exercised whole. Zero real LLM traffic.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.cognitive.llm-propose.enabled=true")
+@TestPropertySource(properties = "app.features.cognitive.llm-proposal.enabled=true")
 @Import(AgendaProposalCycleIT.StubGatewayConfig.class)
 @DisplayName("AgendaProposalCycle — propose → validate → materialize / DEGRADED (H3, stub gateway)")
 class AgendaProposalCycleIT {

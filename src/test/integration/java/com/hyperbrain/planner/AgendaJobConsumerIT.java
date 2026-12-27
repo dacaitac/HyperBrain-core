@@ -36,8 +36,10 @@ import static org.awaitility.Awaitility.await;
  */
 @IntegrationTest
 @TestPropertySource(properties = {
-    "app.planner.agenda-job-consumer.enabled=true",
-    "app.planner.materialization.async-enabled=true"
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-inbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.async-materialization.enabled=true"
 })
 @DisplayName("AgendaJobConsumer — ia-jobs single-owner materialization (HU-01c H2)")
 class AgendaJobConsumerIT {

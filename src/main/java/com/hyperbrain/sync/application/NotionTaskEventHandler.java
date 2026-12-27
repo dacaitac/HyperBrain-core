@@ -21,7 +21,7 @@ import java.util.Optional;
  * throwing rolls back the dedup insert and lets SQS redeliver (CA-22).
  */
 @Component
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-inbound.enabled", havingValue = "true")
 public class NotionTaskEventHandler implements IEventHandler {
 
     private final NotionWebhookPageResolver pageResolver;

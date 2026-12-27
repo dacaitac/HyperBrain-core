@@ -7,6 +7,7 @@ import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +43,7 @@ class ProgressRecalculationRuleTest {
         stateRepo = mock(ExecutableStateRepository.class);
         outboxRepo = mock(OutboxRepository.class);
         rule = new ProgressRecalculationRule(stateRepo, outboxRepo,
-            new ObjectMapper().registerModule(new JavaTimeModule()));
+            new ObjectMapper().registerModule(new JavaTimeModule()), TestFeatures.ALL_ON);
     }
 
     @Test

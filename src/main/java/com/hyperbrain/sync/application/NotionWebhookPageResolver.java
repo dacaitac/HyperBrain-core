@@ -25,7 +25,7 @@ import java.util.Optional;
  * so SQS redelivers and eventually parks the message in the DLQ (CA-22).
  */
 @Component
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-inbound.enabled", havingValue = "true")
 public class NotionWebhookPageResolver {
 
     private static final Logger log = LoggerFactory.getLogger(NotionWebhookPageResolver.class);

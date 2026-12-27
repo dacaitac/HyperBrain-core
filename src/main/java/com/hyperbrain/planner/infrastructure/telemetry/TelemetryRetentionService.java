@@ -1,9 +1,9 @@
 package com.hyperbrain.planner.infrastructure.telemetry;
 
 import com.hyperbrain.planner.domain.port.out.RawTelemetryStore;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,8 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code context_event} rows past the retention window, keeping ERROR rows for diagnosis. Mirrors the
  * outbox retention split (service does the work, {@link TelemetryRetentionScheduler} triggers it) so
  * tests can drive {@link #purgeExpired()} deterministically.
- *
- * <p>{@code app.telemetry.retention-days} (default 90) is a sanctioned MVP default, calibrable by Daniel.
  *
  * <p><b>The raw sleep archive is outside this window entirely</b> and no configuration change can bring
  * it back in — the exemption lives in the sweep's own statement, next to the reason for it. See
@@ -29,10 +27,10 @@ public class TelemetryRetentionService {
 
     TelemetryRetentionService(
         RawTelemetryStore rawTelemetryStore,
-        @Value("${app.telemetry.retention-days:90}") int retentionDays
+        FeaturesProperties features
     ) {
         this.rawTelemetryStore = rawTelemetryStore;
-        this.retentionDays = retentionDays;
+        this.retentionDays = features.telemetry().retention().retentionDays();
     }
 
     /**

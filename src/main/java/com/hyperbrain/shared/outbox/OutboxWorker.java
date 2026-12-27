@@ -1,11 +1,13 @@
 package com.hyperbrain.shared.outbox;
 
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.messaging.IEventPropagator;
 import com.hyperbrain.shared.messaging.IEventPublisher;
 import com.hyperbrain.shared.messaging.SyncedEntityType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,9 @@ import java.util.concurrent.locks.ReentrantLock;
  * failure never cancels its siblings — the drain waits for all of them, then leaves the
  * event unprocessed for retry (CA-23), so propagators must be idempotent (at-least-once).
  *
+ * <p>A destination whose feature is off has no propagator, so its events are marked processed
+ * without being sent: switching it on later does not replay what happened meanwhile.
+ *
  * <p>Ordering (CA-30): draining is serialized with a lock because both the backup scheduler
  * poll and the LISTEN/NOTIFY trigger call {@link #drainBatch()}; without it two concurrent
  * drains could claim different events of the same entity ({@code SKIP LOCKED} hands out
@@ -48,21 +53,21 @@ public class OutboxWorker {
     private final OutboxRepository repository;
     private final IEventPublisher publisher;
     private final List<IEventPropagator> propagators;
-    private final OutboxProperties properties;
+    private final int batchSize;
     private final AsyncTaskExecutor propagationExecutor;
     private final ReentrantLock drainLock = new ReentrantLock();
 
     public OutboxWorker(
         OutboxRepository repository,
         IEventPublisher publisher,
-        List<IEventPropagator> propagators,
-        OutboxProperties properties,
+        ObjectProvider<IEventPropagator> propagators,
+        FeaturesProperties features,
         @Qualifier("outboxPropagationExecutor") AsyncTaskExecutor propagationExecutor
     ) {
         this.repository = repository;
         this.publisher = publisher;
-        this.propagators = propagators;
-        this.properties = properties;
+        this.propagators = propagators.orderedStream().toList();
+        this.batchSize = features.sync().outboxRelay().batchSize();
         this.propagationExecutor = propagationExecutor;
     }
 
@@ -83,7 +88,7 @@ public class OutboxWorker {
     }
 
     private int drainLocked() {
-        List<OutboxEvent> batch = repository.lockUnprocessedBatch(properties.getBatchSize());
+        List<OutboxEvent> batch = repository.lockUnprocessedBatch(batchSize);
         int published = 0;
         for (OutboxEvent event : batch) {
             try {
@@ -125,19 +130,5 @@ public class OutboxWorker {
         } catch (CompletionException ex) {
             throw ex.getCause() instanceof RuntimeException cause ? cause : ex;
         }
-    }
-
-    /**
-     * Deletes processed events older than the configured retention window.
-     *
-     * @return the number of rows purged
-     */
-    @Transactional
-    public int purgeExpired() {
-        int deleted = repository.purgeProcessedOlderThan(properties.getRetentionDays());
-        if (deleted > 0) {
-            log.info("Purged {} processed outbox events older than {} days", deleted, properties.getRetentionDays());
-        }
-        return deleted;
     }
 }

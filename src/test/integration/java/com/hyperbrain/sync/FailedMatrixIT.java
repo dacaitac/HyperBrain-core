@@ -1,6 +1,7 @@
 package com.hyperbrain.sync;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.support.DataFixture;
 import com.hyperbrain.support.IntegrationTest;
 import com.hyperbrain.sync.application.SyncEventIngestionService;
@@ -37,7 +38,8 @@ class FailedMatrixIT {
 
     @DynamicPropertySource
     static void notionProperties(DynamicPropertyRegistry registry) {
-        registry.add("app.sync.notion.enabled", () -> "true");
+        registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
         registry.add("app.sync.notion.base-url", () -> "http://localhost:1");
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.tasks-data-source-id", () -> TASKS_DS);
@@ -47,12 +49,13 @@ class FailedMatrixIT {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private SyncEventIngestionService ingestionService;
     @Autowired private NotionEnvelopeNormalizer normalizer;
+    @Autowired private FeatureFlags features;
 
     private SqsConsumer consumer;
 
     @BeforeEach
     void cleanState() throws Exception {
-        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer);
+        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer, features);
         jdbcTemplate.update("DELETE FROM outbox_events");
         jdbcTemplate.update("DELETE FROM sync_mappings");
         jdbcTemplate.update("DELETE FROM processed_message");

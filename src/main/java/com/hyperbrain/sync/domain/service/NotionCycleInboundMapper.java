@@ -35,7 +35,15 @@ public final class NotionCycleInboundMapper {
         "Objective", "OBJECTIVE",
         "Project", "PROJECT",
         "Phase", "PHASE",
-        "Routine", "ROUTINE");
+        "Routine", "ROUTINE",
+        "Area", "AREA",
+        "Visión", "VISION");
+
+    private static final Map<String, String> STATUS_FROM_NOTION = Map.of(
+        "Activo", "ACTIVE",
+        "Logrado", "COMPLETED",
+        "Pausado", "PAUSED",
+        "Abandonado", "ABANDONED");
 
     private NotionCycleInboundMapper() {
     }
@@ -60,7 +68,7 @@ public final class NotionCycleInboundMapper {
             resolvedParentCycleId,
             page.name() != null ? page.name() : "",
             mapType(page.typeName()),
-            Boolean.TRUE.equals(page.inactive()) ? "COMPLETED" : "ACTIVE",
+            mapStatus(page),
             parseDate(page.dateStart()),
             parseDate(page.dateEnd()));
     }
@@ -71,6 +79,15 @@ public final class NotionCycleInboundMapper {
     }
 
     /** Parses the date part of a Notion date value; unparseable values map to null. */
+    /** {@code Estado} wins; the legacy {@code Inactive} checkbox only applies when it is empty. */
+    static String mapStatus(NotionCyclePage page) {
+        String mapped = page.statusName() != null ? STATUS_FROM_NOTION.get(page.statusName()) : null;
+        if (mapped != null) {
+            return mapped;
+        }
+        return Boolean.TRUE.equals(page.inactive()) ? "COMPLETED" : "ACTIVE";
+    }
+
     static LocalDate parseDate(String value) {
         if (value == null || value.length() < 10) {
             return null;

@@ -1,6 +1,8 @@
 package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.slf4j.Logger;
@@ -34,19 +36,20 @@ import java.util.UUID;
  * day's candidates.
  */
 @Component
-public class ContainmentAuthorityRule implements DomainRule {
+public class ContainmentAuthorityRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(ContainmentAuthorityRule.class);
 
     private final ExecutableStateRepository stateRepo;
 
-    public ContainmentAuthorityRule(ExecutableStateRepository stateRepo) {
+    public ContainmentAuthorityRule(ExecutableStateRepository stateRepo, FeatureFlags features) {
+        super(Feature.CONTAINMENT, features);
         this.stateRepo = stateRepo;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         UUID container = merged.containerBlockId();
         if (merged.systemGenerated() || !origin.isHumanEdit() || container == null
             || !containmentChanged(previous, container)) {

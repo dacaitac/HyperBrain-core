@@ -51,15 +51,17 @@ CREATE TABLE core_cycle (
     end_date         DATE,
     -- ADR-015: type absorbs the former CORE_PROJECT (PROJECT) and horizon levels (GOAL, OBJECTIVE)
     type             TEXT NOT NULL
-                         CHECK (type IN ('MCI', 'GOAL', 'OBJECTIVE', 'PROJECT', 'PHASE', 'ROUTINE')),
+                         CHECK (type IN ('MCI', 'GOAL', 'OBJECTIVE', 'PROJECT', 'PHASE', 'ROUTINE',
+                                         'AREA', 'VISION')),
     status           TEXT NOT NULL DEFAULT 'ACTIVE'
-                         CHECK (status IN ('ACTIVE', 'COMPLETED')),
+                         CHECK (status IN ('ACTIVE', 'COMPLETED', 'PAUSED', 'ABANDONED')),
     woop_obstacle    TEXT,
     woop_plan        TEXT,
     -- Mirrors HyperBrain-Infra (ADR-029 v2.1.0, docs#80): the commitment's "why", fed to the
     -- agenda LLM as prompt context. Closes the ERD<->DB<->Notion gap (Notion's `Description`
     -- property had no column to sync to).
-    description      TEXT
+    description      TEXT,
+    metric           TEXT
 );
 
 CREATE INDEX idx_core_cycle_user   ON core_cycle (user_id);
@@ -80,7 +82,7 @@ CREATE TABLE core_executable (
     type               TEXT NOT NULL
                            CHECK (type IN ('TASK', 'HABIT', 'LEAD_MEASURE',
                                            'ACTIVITY', 'AGENDA', 'LEARNING_SESSION',
-                                           'BUYING', 'TIME_BLOCK')),
+                                           'BUYING', 'TIME_BLOCK', 'TICKET')),
     status             TEXT NOT NULL DEFAULT 'TODO'
                            CHECK (status IN ('TODO', 'IN_PROGRESS', 'DONE',
                                              'FAILED', 'PLANNED', 'WAITING')),
@@ -104,7 +106,12 @@ CREATE TABLE core_executable (
     start_time         TIMESTAMPTZ,
     end_time           TIMESTAMPTZ,
     source_calendar    TEXT,
-    created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Mirrors HyperBrain-Infra/supabase/migrations/20261213120000_notion_plan2027_schema_alignment.sql
+    is_blocked         BOOLEAN NOT NULL DEFAULT false,
+    finished_on        DATE,
+    ticket_ref         TEXT,
+    keep               BOOLEAN NOT NULL DEFAULT false
 );
 
 CREATE INDEX idx_core_executable_user    ON core_executable (user_id);

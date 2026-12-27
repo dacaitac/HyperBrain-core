@@ -1,6 +1,7 @@
 package com.hyperbrain.planner.infrastructure;
 
 import com.hyperbrain.planner.application.AgendaDeliveryService;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,29 +17,31 @@ import java.util.UUID;
  * instead a short-cadence cron (matching the dispatch tolerance) polls {@link AgendaDeliveryService},
  * which decides whether the minute has arrived and guards against a second fire the same day.
  *
- * <p>Modeled on {@code PriorityTickScheduler}: thin, switched off in tests via
- * {@code app.planner.delivery.scheduling-enabled=false}, and anchored to {@code America/Bogota} so
- * the wake-derived trigger is reasoned about in the user's local day.
+ * <p>Anchored to the configured zone so the wake-derived trigger is reasoned about in the user's local
+ * day.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.planner.delivery", name = "scheduling-enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.features.planner.morning-dispatch.enabled", havingValue = "true")
 public class MorningAgendaScheduler {
-
-    private static final ZoneId ZONE = ZoneId.of("America/Bogota");
 
     private final AgendaDeliveryService deliveryService;
     private final UUID defaultUserId;
+    private final ZoneId zone;
 
     public MorningAgendaScheduler(
         AgendaDeliveryService deliveryService,
-        @Value("${app.sync.default-user-id}") UUID defaultUserId
+        @Value("${app.sync.default-user-id}") UUID defaultUserId,
+        FeaturesProperties features
     ) {
         this.deliveryService = deliveryService;
         this.defaultUserId = defaultUserId;
+        this.zone = features.planner().morningDispatch().zone();
     }
 
-    @Scheduled(cron = "${app.planner.delivery.poll-cron:0 */5 * * * *}", zone = "America/Bogota")
+    @Scheduled(
+        cron = "${app.features.planner.morning-dispatch.poll-cron}",
+        zone = "${app.features.planner.morning-dispatch.zone}")
     public void poll() {
-        deliveryService.dispatchIfDue(defaultUserId, ZONE, OffsetDateTime.now());
+        deliveryService.dispatchIfDue(defaultUserId, zone, OffsetDateTime.now());
     }
 }

@@ -29,7 +29,12 @@ import static org.awaitility.Awaitility.await;
  * the total wall-clock time is well below what serial processing would require.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.sync.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false"
+})
 @DisplayName("SqsConsumer — batch polling + concurrent processing (CA-8)")
 class SqsConsumerBatchIT {
 

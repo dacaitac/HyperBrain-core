@@ -1,9 +1,11 @@
 package com.hyperbrain.sync.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.messaging.SyncedEntityType;
 import com.hyperbrain.shared.outbox.OutboxEvent;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.NotionApiException;
 import com.hyperbrain.sync.domain.NotionPageNotFoundException;
 import com.hyperbrain.sync.domain.model.CycleSnapshot;
@@ -18,6 +20,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -71,12 +75,15 @@ class NotionEventPropagatorTest {
         notion = mock(NotionPort.class);
         meterRegistry = new SimpleMeterRegistry();
         properties = new NotionSyncProperties();
-        properties.setEnabled(true);
         properties.setTasksDataSourceId(TASKS_DS);
         properties.setCyclesDataSourceId(CYCLES_DS);
-        service = new NotionEventPropagator(snapshotRepo, syncMappingRepo, notion,
+        service = newService(TestFeatures.ALL_ON);
+    }
+
+    private NotionEventPropagator newService(FeatureFlags features) {
+        return new NotionEventPropagator(snapshotRepo, syncMappingRepo, notion,
             new NotionHumanEditGuard(notion, new NotionPageParser(), properties, new ObjectMapper()),
-            properties, new ObjectMapper(), meterRegistry);
+            properties, new ObjectMapper(), meterRegistry, features);
     }
 
     // ── Routing (CA-2, RF-17) ─────────────────────────────────────────────────
@@ -599,6 +606,76 @@ class NotionEventPropagatorTest {
         // Then the page is never re-read and the full mirror is written as before
         verify(notion, never()).retrievePage(anyString());
         verify(notion).updatePage(eq("page123"), anyMap());
+    }
+
+    // ── Switches ──────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "on-ingestion={0}, hourly-tick={1}: scores travel={2}")
+    @CsvSource({"false, false, false", "true, false, true", "false, true, true"})
+    @DisplayName("the scores are left out of every write while the whole prioritizer is off")
+    void scores_travel_only_with_the_prioritizer(boolean onIngestion, boolean hourlyTick, boolean travel) {
+        // Given
+        service = newService(TestFeatures.with(
+            "prioritizer.on-ingestion.enabled=" + onIngestion, "prioritizer.hourly-tick.enabled=" + hourlyTick));
+        givenExecutable(taskSnapshotWithScores("TODO", 0.7, 3.0), mapping(LOCAL_ID, "page123", null));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "APPLE"));
+
+        // Then
+        Map<String, Object> patch = patchedProps("page123");
+        assertThat(patch).containsKeys("Name", "Status");
+        assertThat(patch.containsKey("Priority Score")).isEqualTo(travel);
+        assertThat(patch.containsKey("Urgence")).isEqualTo(travel);
+    }
+
+    @Test
+    @DisplayName("prioritizer off: a new page is created without scores")
+    void created_page_has_no_scores() {
+        service = newService(TestFeatures.shipped());
+        givenUnmappedExecutable(taskSnapshotWithScores("TODO", 0.7, 3.0));
+        when(notion.createPage(eq(TASKS_DS), anyMap())).thenReturn("newpage");
+
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableCreatedEvent", "APPLE"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> props = ArgumentCaptor.forClass(Map.class);
+        verify(notion).createPage(eq(TASKS_DS), props.capture());
+        assertThat(props.getValue()).containsKey("Name").doesNotContainKeys("Priority Score", "Urgence");
+    }
+
+    @Test
+    @DisplayName("prioritizer off: a leftover score reflection writes nothing, a completion one only the completion")
+    void reflections_without_scores() {
+        service = newService(TestFeatures.shipped());
+        givenExecutable(taskSnapshotWithScores("DONE", 0.7, 3.0), mapping(LOCAL_ID, "page123", null));
+
+        service.propagate(reflectionEvent());
+        verify(notion, never()).updatePage(anyString(), anyMap());
+
+        service.propagate(canonicalReflectionEvent());
+        assertThat(patchedProps("page123")).containsOnlyKeys("Status", "Complete");
+    }
+
+    @Test
+    @DisplayName("notion-recreate-missing off: a vanished page stays gone and the event is done")
+    void vanished_page_is_not_recreated() {
+        service = newService(TestFeatures.shipped());
+        givenExecutable(taskSnapshot("TODO"), mapping(LOCAL_ID, "stalepage", null));
+        doThrow(new NotionPageNotFoundException("stalepage"))
+            .when(notion).updatePage(eq("stalepage"), anyMap());
+
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "SYSTEM"));
+
+        verify(notion, never()).createPage(anyString(), anyMap());
+        verify(syncMappingRepo, never()).deleteByExternalSystemAndId(anyString(), anyString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> patchedProps(String pageId) {
+        ArgumentCaptor<Map<String, Object>> props = ArgumentCaptor.forClass(Map.class);
+        verify(notion).updatePage(eq(pageId), props.capture());
+        return props.getValue();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

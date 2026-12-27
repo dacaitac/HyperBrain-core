@@ -4,6 +4,7 @@ import com.hyperbrain.planner.domain.model.AdherenceThresholds;
 import com.hyperbrain.planner.domain.model.DayTemplate;
 import com.hyperbrain.planner.domain.model.EnergyThresholds;
 import com.hyperbrain.planner.domain.model.HumanizationSettings;
+import com.hyperbrain.planner.domain.model.MealWindow;
 import com.hyperbrain.planner.domain.model.PlannerConstraints;
 import com.hyperbrain.planner.domain.service.AdherenceCalculator;
 import com.hyperbrain.planner.domain.service.AgendaGenerator;
@@ -18,12 +19,12 @@ import com.hyperbrain.planner.domain.service.PlanningWindowResolver;
 import com.hyperbrain.planner.domain.service.RetimingBandResolver;
 import com.hyperbrain.planner.domain.service.SleepFrontierCalculator;
 import com.hyperbrain.planner.domain.service.SleepSampleSessionParser;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.util.List;
 
 /**
  * Wires the framework-free planner domain services as Spring beans, keeping the
@@ -33,7 +34,6 @@ import java.time.Clock;
  * constant hard-coded in a service), falling back to the sanctioned defaults when settings carry none.
  */
 @Configuration
-@EnableConfigurationProperties({AgendaDeliveryProperties.class, HumanizationProperties.class})
 class PlannerConfig {
 
     @Bean
@@ -83,13 +83,17 @@ class PlannerConfig {
     }
 
     /**
-     * The humanized floor's calibration (H1, HU-01c), from {@code app.planner.humanize.*}. Sanctioned
-     * MVP defaults (pending Daniel) live in {@code application.yml}; the mapper falls back to
-     * {@link HumanizationSettings#DEFAULT} for any absent section.
+     * The humanized floor's calibration (H1, HU-01c), from {@code planner.floor}. The order of the
+     * meals is kept: it decides which one widens a band that holds two of them.
      */
     @Bean
-    HumanizationSettings humanizationSettings(HumanizationProperties properties) {
-        return properties.toSettings();
+    HumanizationSettings humanizationSettings(FeaturesProperties features) {
+        FeaturesProperties.Floor floor = features.planner().floor();
+        List<MealWindow> meals = floor.meals().stream()
+            .map(meal -> new MealWindow(
+                meal.label(), meal.start(), meal.end(), meal.bandStart(), meal.bandEnd()))
+            .toList();
+        return new HumanizationSettings(meals, floor.batchBandWidth());
     }
 
     @Bean
@@ -150,21 +154,20 @@ class PlannerConfig {
 
     /**
      * H0 adherence rollup (#17). The tolerance and abandonment threshold are sanctioned MVP defaults
-     * (pending Daniel — domain formula), overridable via {@code app.telemetry.rollup.*}.
+     * (pending Daniel — domain formula), configured in {@code planner.adherence-rollup}.
      */
     @Bean
-    AdherenceCalculator adherenceCalculator(
-        @Value("${app.telemetry.rollup.executed-min-minutes:5}") int executedMinMinutes,
-        @Value("${app.telemetry.rollup.abandonment-adherence-threshold:0.5}") double abandonmentThreshold
-    ) {
-        return new AdherenceCalculator(
-            new AdherenceThresholds(executedMinMinutes, abandonmentThreshold));
+    AdherenceCalculator adherenceCalculator(FeaturesProperties features) {
+        FeaturesProperties.AdherenceRollup rollup = features.planner().adherenceRollup();
+        return new AdherenceCalculator(new AdherenceThresholds(
+            rollup.executedMinMinutes(), rollup.abandonmentAdherenceThreshold()));
     }
 
     @Bean
-    MorningTriggerCalculator morningTriggerCalculator(AgendaDeliveryProperties properties) {
+    MorningTriggerCalculator morningTriggerCalculator(FeaturesProperties features) {
+        FeaturesProperties.MorningDispatch dispatch = features.planner().morningDispatch();
         return new MorningTriggerCalculator(
-            properties.leadOffsetMinutes(), properties.hysteresisMarginMinutes());
+            dispatch.leadOffsetMinutes(), dispatch.hysteresisMarginMinutes());
     }
 
     /**

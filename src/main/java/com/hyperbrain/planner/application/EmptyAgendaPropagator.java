@@ -9,6 +9,7 @@ import com.hyperbrain.shared.messaging.SyncedEntityType;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -32,6 +33,7 @@ import java.util.UUID;
  * SentinelAPI dedup absorb — instead of doubling the reminder.
  */
 @Service
+@ConditionalOnProperty(name = "app.features.planner.empty-agenda-notice.enabled", havingValue = "true")
 public class EmptyAgendaPropagator implements IEventPropagator {
 
     private static final Logger log = LoggerFactory.getLogger(EmptyAgendaPropagator.class);

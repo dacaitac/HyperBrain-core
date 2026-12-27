@@ -3,6 +3,7 @@ package com.hyperbrain.sync;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.support.DataFixture;
 import com.hyperbrain.support.IntegrationTest;
 import com.hyperbrain.sync.application.NotionTaskSyncService;
@@ -58,7 +59,8 @@ class NotionInboundSyncIT {
     @DynamicPropertySource
     static void notionProperties(DynamicPropertyRegistry registry) {
         NOTION.start();
-        registry.add("app.sync.notion.enabled", () -> "true");
+        registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
         registry.add("app.sync.notion.base-url", NOTION::baseUrl);
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.tasks-data-source-id", () -> TASKS_DS);
@@ -79,6 +81,7 @@ class NotionInboundSyncIT {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private SyncEventIngestionService ingestionService;
     @Autowired private NotionEnvelopeNormalizer normalizer;
+    @Autowired private FeatureFlags features;
     @Autowired private NotionTaskSyncService taskSyncService;
     @Autowired private NotionPageParser pageParser;
 
@@ -86,7 +89,7 @@ class NotionInboundSyncIT {
 
     @BeforeEach
     void cleanState() throws Exception {
-        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer);
+        consumer = new SqsConsumer(objectMapper, ingestionService, normalizer, features);
         jdbcTemplate.update("DELETE FROM outbox_events");
         jdbcTemplate.update("DELETE FROM sync_mappings");
         jdbcTemplate.update("DELETE FROM processed_message");

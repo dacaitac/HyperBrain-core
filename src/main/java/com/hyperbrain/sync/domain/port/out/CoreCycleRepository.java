@@ -24,4 +24,10 @@ public interface CoreCycleRepository {
      * @param id surrogate key
      */
     void deleteById(UUID id);
+
+    /**
+     * Mirrors {@code Description} and {@code Métrica}. A null argument keeps the stored value; an
+     * empty string clears it.
+     */
+    void updateDetails(UUID cycleId, String description, String metric);
 }

@@ -4,6 +4,7 @@ import com.hyperbrain.core.application.event.ExecutableOutboxEvents;
 import com.hyperbrain.planner.domain.model.AggregatedSleep;
 import com.hyperbrain.planner.domain.model.SleepSession;
 import com.hyperbrain.planner.domain.port.out.PlannerStateRepository;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,40 +51,22 @@ public class NapActivityRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(NapActivityRecorder.class);
 
-    /**
-     * The user's cycle a nap belongs to. Looked up by name rather than by id: the cycle is the user's
-     * own and its id differs per environment, so an id here would be a production constant compiled
-     * into the domain.
-     */
-    public static final String SLEEP_CYCLE_NAME = "Sueño";
-
-    /**
-     * The title a recorded nap carries. In Spanish for the same reason the day template's labels are:
-     * it is the title of an event in Daniel's calendar and of a page in his Notion, not a piece of code.
-     */
-    public static final String NAP_TITLE = "Siesta";
-
-    /**
-     * The least sleep an episode must hold to be a nap worth recording (Daniel's criterion). Below a
-     * quarter of an hour the watch is reporting a doze, a mis-staged stretch of stillness or the tail of
-     * a night it split in two — none of which is an activity the day should show, and each of which
-     * would put a piece of clutter in the calendar that Daniel then has to delete by hand.
-     */
-    private static final Duration NAP_FLOOR = Duration.ofMinutes(15);
-
     private final PlannerStateRepository repository;
     private final OutboxRepository outboxRepository;
+    private final FeaturesProperties.NapRecording config;
 
-    public NapActivityRecorder(PlannerStateRepository repository, OutboxRepository outboxRepository) {
+    public NapActivityRecorder(PlannerStateRepository repository, OutboxRepository outboxRepository,
+                               FeaturesProperties features) {
         this.repository = repository;
         this.outboxRepository = outboxRepository;
+        this.config = features.telemetry().napRecording();
     }
 
     /**
      * Records every nap of the sleep day, inserting the ones not seen before and re-timing the ones
      * already there.
      *
-     * <p>A user with no «{@value #SLEEP_CYCLE_NAME}» cycle is logged at WARN and skipped: the cycle is
+     * <p>A user without the configured sleep cycle is logged at WARN and skipped: the cycle is
      * the user's own classification of his life and the system does not get to invent one for him.
      *
      * @param userId the owning user; never null
@@ -95,10 +78,10 @@ public class NapActivityRecorder {
         if (naps.isEmpty()) {
             return;
         }
-        Optional<UUID> cycleId = repository.findCycleIdByName(userId, SLEEP_CYCLE_NAME);
+        Optional<UUID> cycleId = repository.findCycleIdByName(userId, config.cycleName());
         if (cycleId.isEmpty()) {
             log.warn("{} nap(s) for user {} not recorded: no cycle named \"{}\"",
-                naps.size(), userId, SLEEP_CYCLE_NAME);
+                naps.size(), userId, config.cycleName());
             return;
         }
         for (SleepSession nap : naps) {
@@ -119,16 +102,16 @@ public class NapActivityRecorder {
         }
         UUID activityId = UUID.randomUUID();
         repository.insertCompletedActivity(
-            activityId, userId, cycleId, NAP_TITLE, nap.start(), nap.end());
+            activityId, userId, cycleId, config.title(), nap.start(), nap.end());
         outboxRepository.append(ExecutableOutboxEvents.created(activityId));
         log.info("Nap {} recorded for user {}: {} .. {}", activityId, userId, nap.start(), nap.end());
     }
 
     /** The day's naps that slept long enough to be worth a calendar entry. */
-    private static List<SleepSession> napsOf(AggregatedSleep sleep) {
+    private List<SleepSession> napsOf(AggregatedSleep sleep) {
         List<SleepSession> worthRecording = new ArrayList<>();
         for (SleepSession nap : sleep.naps()) {
-            if (nap.asleepSeconds() >= NAP_FLOOR.toSeconds()) {
+            if (nap.asleepSeconds() >= Duration.ofMinutes(config.minDurationMinutes()).toSeconds()) {
                 worthRecording.add(nap);
             }
         }

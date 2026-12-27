@@ -8,10 +8,10 @@ import com.hyperbrain.planner.domain.port.out.MorningTriggerStore;
 import com.hyperbrain.planner.domain.port.out.PlannerStateRepository;
 import com.hyperbrain.planner.domain.service.MorningTriggerCalculator;
 import com.hyperbrain.planner.domain.service.SleepFrontierCalculator;
-import com.hyperbrain.planner.infrastructure.AgendaDeliveryProperties;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -29,7 +29,7 @@ import java.util.UUID;
  * keeping the scheduler thin.
  *
  * <p><b>Materialization cut-over (HU-01c H2).</b> Where the day is materialized depends on
- * {@code app.planner.materialization.async-enabled}:
+ * {@code planner.async-materialization}:
  * <ul>
  *   <li><b>off (default)</b> — the legacy synchronous path: generate in-process, save the guard, and
  *       emit the empty-day proposal here when the window is empty. Byte-for-byte the previous
@@ -66,8 +66,7 @@ public class AgendaDeliveryService {
         PlannerStateRepository plannerStateRepository,
         EmptyAgendaNotifier emptyAgendaNotifier,
         AgendaJobEmitter agendaJobEmitter,
-        AgendaDeliveryProperties properties,
-        @Value("${app.planner.materialization.async-enabled:false}") boolean asyncMaterializationEnabled
+        FeaturesProperties features
     ) {
         this.agendaGenerationService = agendaGenerationService;
         this.sleepFrontierCalculator = sleepFrontierCalculator;
@@ -76,8 +75,9 @@ public class AgendaDeliveryService {
         this.plannerStateRepository = plannerStateRepository;
         this.emptyAgendaNotifier = emptyAgendaNotifier;
         this.agendaJobEmitter = agendaJobEmitter;
-        this.triggerTolerance = Duration.ofMinutes(properties.triggerToleranceMinutes());
-        this.asyncMaterializationEnabled = asyncMaterializationEnabled;
+        this.triggerTolerance = Duration.ofMinutes(
+            features.planner().morningDispatch().triggerToleranceMinutes());
+        this.asyncMaterializationEnabled = features.isEnabled(Feature.ASYNC_MATERIALIZATION);
     }
 
     /**

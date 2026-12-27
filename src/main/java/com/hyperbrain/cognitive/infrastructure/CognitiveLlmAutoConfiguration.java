@@ -7,6 +7,8 @@ import com.hyperbrain.cognitive.application.ProposalTelemetry;
 import com.hyperbrain.cognitive.application.ProposalWallGuard;
 import com.hyperbrain.cognitive.domain.port.out.LlmGateway;
 import com.hyperbrain.planner.domain.port.out.AgendaProposer;
+import com.hyperbrain.shared.features.ConditionalOnAnyFeature;
+import com.hyperbrain.shared.features.Feature;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
@@ -53,14 +55,14 @@ import org.springframework.retry.support.RetryTemplate;
  *       is order-deterministic (a {@code @ConditionalOnBean} on a scanned component is not).</li>
  * </ol>
  *
- * <p>The whole configuration is gated by {@code app.cognitive.llm-propose.enabled}: off (default) means
- * neither bean exists and the planner behaves exactly as H1/H2. Tests supply their own {@code LlmGateway}
+ * <p>The gateway exists while any feature that talks to the LLM is on; the proposer only with
+ * {@code cognitive.llm-proposal}, and without it the planner behaves exactly as H1/H2. Tests supply their own {@code LlmGateway}
  * stub (registered before autoconfiguration), which the {@link ConditionalOnMissingBean} on the real
  * adapter yields to — so the suite never touches a real provider.
  */
 @AutoConfiguration(after = { ChatClientAutoConfiguration.class, AnthropicChatAutoConfiguration.class })
 @ConditionalOnClass(ChatClient.class)
-@ConditionalOnProperty(name = "app.cognitive.llm-propose.enabled", havingValue = "true")
+@ConditionalOnAnyFeature({Feature.LLM_PROPOSAL, Feature.COACH_VOICE})
 public class CognitiveLlmAutoConfiguration {
 
     /**
@@ -140,6 +142,7 @@ public class CognitiveLlmAutoConfiguration {
      * @return the agenda proposer backing the planner's inversion port
      */
     @Bean
+    @ConditionalOnProperty(name = "app.features.cognitive.llm-proposal.enabled", havingValue = "true")
     @ConditionalOnBean(LlmGateway.class)
     @ConditionalOnMissingBean(AgendaProposer.class)
     public AgendaProposer agendaProposalService(
@@ -148,7 +151,7 @@ public class CognitiveLlmAutoConfiguration {
             AgendaPropuestaParser parser,
             ProposalWallGuard wallGuard,
             ProposalTelemetry telemetry,
-            @Value("${app.cognitive.max-drop-fraction:0.8}") double maxDropFraction) {
+            @Value("${app.features.cognitive.llm-proposal.max-drop-fraction}") double maxDropFraction) {
         return new AgendaProposalService(gateway, promptBuilder, parser, wallGuard, telemetry,
             maxDropFraction);
     }

@@ -30,7 +30,10 @@ import static org.awaitility.Awaitility.await;
  * consumed from {@code apple-commands-results.fifo} must close the {@code sync_mapping}.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.sync.results-consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-inbound.enabled=false"
+})
 @DisplayName("Apple write-back — outbound sync pipeline")
 class AppleWriteBackIT {
 
@@ -242,11 +245,8 @@ class AppleWriteBackIT {
     }
 
     @Test
-    @DisplayName("an ordinary ACTIVITY the user completes still has its event deleted: the exemption did not widen")
-    void a_user_completed_activity_still_loses_its_event() throws Exception {
-        // The boundary of the exemption, pinned. This ACTIVITY carries no origin — nobody in the
-        // system authored it — so completing it keeps removing its calendar event, exactly as before.
-        // Whether that is right for a normally completed ACTIVITY is a wider decision, and Daniel's.
+    @DisplayName("an ACTIVITY the user completes keeps its calendar event")
+    void a_user_completed_activity_keeps_its_event() throws Exception {
         UUID localId = insertExecutable("ACTIVITY", "DONE");
         String entityId = "EKEvent-" + UUID.randomUUID();
         insertMapping(localId, entityId);
@@ -256,7 +256,7 @@ class AppleWriteBackIT {
 
         Message<String> message = receiveOne(COMMANDS_QUEUE).orElseThrow();
         JsonNode command = objectMapper.readTree(message.getPayload());
-        assertThat(command.path("operation").asText()).isEqualTo("DELETED");
+        assertThat(command.path("operation").asText()).isEqualTo("UPDATED");
         assertThat(command.path("command_type").asText()).isEqualTo("CALENDAR_EVENT");
         assertThat(command.path("entity_id").asText()).isEqualTo(entityId);
     }

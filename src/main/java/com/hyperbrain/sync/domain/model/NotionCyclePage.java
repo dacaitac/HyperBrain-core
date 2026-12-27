@@ -27,6 +27,25 @@ public record NotionCyclePage(
     String dateStart,
     String dateEnd,
     Boolean inactive,
-    String parentRelationId
+    String parentRelationId,
+    String statusName,
+    String description,
+    String metric
 ) {
+
+    /** A page without {@code Description} or {@code Métrica} in its payload. */
+    public NotionCyclePage(String pageId, OffsetDateTime lastEditedTime, boolean archived, String name,
+                           String typeName, String dateStart, String dateEnd, Boolean inactive,
+                           String parentRelationId, String statusName) {
+        this(pageId, lastEditedTime, archived, name, typeName, dateStart, dateEnd, inactive,
+            parentRelationId, statusName, null, null);
+    }
+
+    /** A page without an {@code Estado} value. */
+    public NotionCyclePage(String pageId, OffsetDateTime lastEditedTime, boolean archived, String name,
+                           String typeName, String dateStart, String dateEnd, Boolean inactive,
+                           String parentRelationId) {
+        this(pageId, lastEditedTime, archived, name, typeName, dateStart, dateEnd, inactive,
+            parentRelationId, null, null, null);
+    }
 }

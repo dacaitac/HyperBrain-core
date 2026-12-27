@@ -48,7 +48,7 @@ import java.util.UUID;
  * ingestion transaction of the caller.
  */
 @Service
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-inbound.enabled", havingValue = "true")
 public class NotionCycleSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(NotionCycleSyncService.class);
@@ -106,6 +106,11 @@ public class NotionCycleSyncService {
         CycleSnapshot snapshot =
             NotionCycleInboundMapper.toSnapshot(page, localId, defaultUserId, parentCycleId);
         Map<String, Object> canonicalProps = NotionCycleMapper.map(snapshot, page.parentRelationId());
+
+        // Inbound-only properties are not part of the checksum, so they are stored before the echo check.
+        if (mapping.isPresent()) {
+            cycleRepo.updateDetails(localId, page.description(), page.metric());
+        }
         if (mapping.isPresent()
             && ChecksumSupport.matches(mapping.get().lastKnownChecksum(), page.pageId(),
                 canonicalProps, objectMapper)) {
@@ -114,6 +119,7 @@ public class NotionCycleSyncService {
         }
 
         cycleRepo.upsert(snapshot);
+        cycleRepo.updateDetails(localId, page.description(), page.metric());
         String checksum = ChecksumSupport.compute(page.pageId(), canonicalProps, objectMapper);
         OffsetDateTime syncedAt = page.lastEditedTime() != null ? page.lastEditedTime() : OffsetDateTime.now();
         Operation operation = mapping.isEmpty() ? Operation.CREATED : Operation.UPDATED;

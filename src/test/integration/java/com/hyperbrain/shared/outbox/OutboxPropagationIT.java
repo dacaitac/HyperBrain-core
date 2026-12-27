@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -35,6 +36,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the database.
  */
 @IntegrationTest
+// The TaskScheduler only exists with scheduling on; the poll is pushed out of the way so no background
+// drain steals events from the other classes. The context must stay open: closing it stops the containers.
+@TestPropertySource(properties = {
+    "app.runtime.scheduling-enabled=true",
+    "app.features.sync.outbox-relay.poll-interval-ms=3600000",
+    "app.features.planner.morning-dispatch.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false"
+})
 @DisplayName("Outbox propagation — virtual threads end to end (CA-13/CA-14)")
 class OutboxPropagationIT {
 

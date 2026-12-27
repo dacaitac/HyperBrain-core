@@ -183,4 +183,23 @@ class NotionPageParserTest {
         assertThat(state.lastEditedById()).isNull();
         assertThat(state.lastEditedTime()).isNull();
     }
+
+    @Test
+    @DisplayName("tracking properties: absent means null (keep), empty means empty string (clear)")
+    void distinguishes_absent_from_empty_tracking_properties() throws Exception {
+        NotionTaskPage absent = parser.parseTask(objectMapper.readTree("""
+            {"object":"page","id":"a","properties":{}}
+            """));
+        NotionTaskPage empty = parser.parseTask(objectMapper.readTree("""
+            {"object":"page","id":"a","properties":{
+              "Terminado":{"type":"date","date":null},
+              "Ticket ID":{"type":"rich_text","rich_text":[]}}}
+            """));
+
+        assertThat(absent.finishedOn()).isNull();
+        assertThat(absent.ticketRef()).isNull();
+        assertThat(absent.blocked()).isNull();
+        assertThat(empty.finishedOn()).isEmpty();
+        assertThat(empty.ticketRef()).isEmpty();
+    }
 }

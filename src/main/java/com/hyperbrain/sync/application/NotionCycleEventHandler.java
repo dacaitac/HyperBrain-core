@@ -17,7 +17,7 @@ import java.util.Optional;
  * resolve the current page state, delegate to {@link NotionCycleSyncService} (CA-28).
  */
 @Component
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-inbound.enabled", havingValue = "true")
 public class NotionCycleEventHandler implements IEventHandler {
 
     private final NotionWebhookPageResolver pageResolver;

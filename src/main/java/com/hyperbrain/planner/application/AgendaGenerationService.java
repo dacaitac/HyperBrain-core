@@ -34,12 +34,13 @@ import com.hyperbrain.planner.domain.service.HumanizedAgendaFloor;
 import com.hyperbrain.planner.domain.service.PlanningWindowResolver;
 import com.hyperbrain.planner.domain.service.RetimingBandResolver;
 import com.hyperbrain.planner.domain.service.SleepFrontierCalculator;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -97,7 +98,7 @@ public class AgendaGenerationService {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<AgendaProposer> agendaProposerProvider;
     private final OverdueSweepService overdueSweepService;
-    private final boolean sweepOnReplanEnabled;
+    private final FeatureFlags features;
 
     AgendaGenerationService(
         PlannerStateRepository repository,
@@ -117,7 +118,7 @@ public class AgendaGenerationService {
         ObjectMapper objectMapper,
         ObjectProvider<AgendaProposer> agendaProposerProvider,
         OverdueSweepService overdueSweepService,
-        @Value("${app.core.overdue-sweep.enabled:false}") boolean sweepOnReplanEnabled) {
+        FeatureFlags features) {
         this.repository = repository;
         this.blockMaterializer = blockMaterializer;
         this.dayWindowResolver = dayWindowResolver;
@@ -135,7 +136,7 @@ public class AgendaGenerationService {
         this.objectMapper = objectMapper;
         this.agendaProposerProvider = agendaProposerProvider;
         this.overdueSweepService = overdueSweepService;
-        this.sweepOnReplanEnabled = sweepOnReplanEnabled;
+        this.features = features;
     }
 
     /**
@@ -256,7 +257,7 @@ public class AgendaGenerationService {
      * @param zone       the user's timezone; never null
      */
     void replanAcrossWindow(UUID userId, OffsetDateTime occurredAt, ZoneId zone) {
-        if (sweepOnReplanEnabled) {
+        if (features.isEnabled(Feature.OVERDUE_SWEEP)) {
             overdueSweepService.sweep(userId, occurredAt, zone);
         }
         LocalDate startDay = occurredAt.atZoneSameInstant(zone).toLocalDate();
@@ -411,7 +412,7 @@ public class AgendaGenerationService {
 
     /**
      * The propose-then-validate seam (ADR-019, HU-01c H3): runs the deterministic humanized floor, then
-     * — only when the LLM tier is switched on ({@code app.cognitive.llm-propose.enabled}, surfaced as a
+     * — only when the LLM tier is switched on ({@code cognitive.llm-proposal}, surfaced as a
      * present {@link AgendaProposer} bean) — offers its blocks to the {@link AgendaProposer}. The
      * proposer returns an arranged agenda when the LLM cleared every bounded hard wall, or empty to
      * signal DEGRADED; either way the day materializes. With the flag off no proposer bean exists, so

@@ -34,7 +34,7 @@ public record HumanizationSettings(List<MealWindow> mealWindows, double batchBan
      * the floor keeps free of work, the band is where that time may plausibly sit. Breakfast is here
      * because it is the meal production got wrong — it was placed at three in the afternoon — and a
      * meal with no anchor has no band to be judged against. Every value is configuration
-     * ({@code app.planner.humanize.meals}), so correcting an hour is a settings edit, never a deploy.
+     * ({@code planner.floor.meals}), so correcting an hour is a settings edit, never a deploy.
      */
     public static final HumanizationSettings DEFAULT = new HumanizationSettings(
         List.of(

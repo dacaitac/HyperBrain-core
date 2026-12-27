@@ -6,6 +6,7 @@ import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.domain.model.NotionTaskPage;
@@ -20,6 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -61,7 +65,7 @@ class NotionTaskSyncServiceTest {
     @BeforeEach
     void setUp() {
         service = new NotionTaskSyncService(executableRepo, snapshotRepo, syncMappingRepo,
-            outboxRepo, cycleSyncService, new EndTimeInvariantRule()::apply,
+            outboxRepo, cycleSyncService, new EndTimeInvariantRule(TestFeatures.ALL_ON)::apply,
             priorityReflector, objectMapper, USER_ID);
     }
 
@@ -271,5 +275,29 @@ class NotionTaskSyncServiceTest {
     private static SyncMapping mapping(String checksum, OffsetDateTime lastSyncedAt) {
         return new SyncMapping(UUID.randomUUID(), USER_ID, LOCAL_ID,
             "NOTION", PAGE_ID, checksum, "SYNCED", lastSyncedAt);
+    }
+
+    @ParameterizedTest(name = "stored checksum: {0}")
+    @NullSource
+    @ValueSource(strings = "computed-by-another-version")
+    @DisplayName("a page that says what the row already says only refreshes the mapping")
+    void unchanged_page_with_an_unknown_checksum_moves_nothing(String checksum) {
+        // Given
+        NotionTaskPage page = page("Write tests", "In progress", false, EDITED_AT);
+        when(syncMappingRepo.findByExternalSystemAndId("NOTION", PAGE_ID))
+            .thenReturn(Optional.of(mapping(checksum, EDITED_AT.minusMinutes(5))));
+        when(snapshotRepo.findExecutable(LOCAL_ID)).thenReturn(Optional.of(NotionTaskInboundMapper.toSnapshot(
+            page, LOCAL_ID, USER_ID, CYCLE_LOCAL_ID, null, null)));
+        when(cycleSyncService.resolveOrImport(CYCLE_PAGE_ID)).thenReturn(CYCLE_LOCAL_ID);
+
+        // When
+        service.apply(page);
+
+        // Then
+        verify(executableRepo, never()).upsert(any());
+        verify(outboxRepo, never()).append(any());
+        ArgumentCaptor<SyncMapping> mapping = ArgumentCaptor.forClass(SyncMapping.class);
+        verify(syncMappingRepo).update(mapping.capture());
+        assertThat(mapping.getValue().lastKnownChecksum()).hasSize(64);
     }
 }

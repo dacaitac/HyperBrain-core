@@ -4,10 +4,14 @@ import com.hyperbrain.core.domain.model.ReleaseCause;
 import com.hyperbrain.core.domain.port.in.DomainChangeProcessor;
 import com.hyperbrain.core.domain.port.in.ExecutableContainmentService;
 import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CalendarEventPayload;
+import com.hyperbrain.sync.domain.model.CommandType;
+import com.hyperbrain.sync.domain.model.CoreExecutable;
 import com.hyperbrain.sync.domain.model.EntityType;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.domain.model.Operation;
@@ -23,6 +27,7 @@ import com.hyperbrain.sync.infrastructure.PayloadParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -41,6 +46,9 @@ import java.util.UUID;
  * reflector stages no SYSTEM event; the APPLE event carries the fresh score to Notion (see
  * {@link ReminderEventHandler}).
  *
+ * <p>An event of a calendar outside the scope ({@link AppleRouting}) is ignored: it neither creates,
+ * updates nor deletes anything.
+ *
  * <p><b>An unmapped event is not necessarily a new one.</b> Before creating a row, the handler asks
  * whether the event is our own write coming back under an identifier EventKit reassigned when the
  * event moved between accounts — see {@link #adoptEcho}. Without that question an agenda entry the
@@ -48,6 +56,7 @@ import java.util.UUID;
  * that no longer exists.
  */
 @Component
+@ConditionalOnProperty(name = "app.features.sync.apple-inbound.enabled", havingValue = "true")
 public class CalendarEventHandler implements IEventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(CalendarEventHandler.class);
@@ -63,6 +72,7 @@ public class CalendarEventHandler implements IEventHandler {
     private final DomainChangeProcessor domainChangeProcessor;
     private final OnIngestionPriorityReflector priorityReflector;
     private final PayloadParser payloadParser;
+    private final AppleRouting routing;
     private final ExecutableContainmentService containment;
     private final WriteCommandLogRepository commandLogRepo;
     private final UUID defaultUserId;
@@ -76,10 +86,11 @@ public class CalendarEventHandler implements IEventHandler {
         DomainChangeProcessor domainChangeProcessor,
         OnIngestionPriorityReflector priorityReflector,
         PayloadParser payloadParser,
+        AppleRouting routing,
         ExecutableContainmentService containment,
         WriteCommandLogRepository commandLogRepo,
         @Value("${app.sync.default-user-id}") UUID defaultUserId,
-        @Value("${app.sync.apple.echo-window:PT10M}") Duration echoWindow
+        FeaturesProperties features
     ) {
         this.executableRepo = executableRepo;
         this.snapshotRepo = snapshotRepo;
@@ -88,10 +99,11 @@ public class CalendarEventHandler implements IEventHandler {
         this.domainChangeProcessor = domainChangeProcessor;
         this.priorityReflector = priorityReflector;
         this.payloadParser = payloadParser;
+        this.routing = routing;
         this.containment = containment;
         this.commandLogRepo = commandLogRepo;
         this.defaultUserId = defaultUserId;
-        this.echoWindow = echoWindow;
+        this.echoWindow = features.sync().appleInbound().echoWindow();
     }
 
     @Override
@@ -110,6 +122,11 @@ public class CalendarEventHandler implements IEventHandler {
 
     private void handleUpsert(SentinelEvent event) {
         CalendarEventPayload payload = payloadParser.parseCalendarEvent(event.payload());
+        if (!routing.allows(CommandType.CALENDAR_EVENT, payload.calendarName())) {
+            log.info("CALENDAR_EVENT {} is in calendar \"{}\", outside the Apple scope; event {} discarded",
+                event.entityId(), payload.calendarName(), event.eventId());
+            return;
+        }
         String checksum = ChecksumCalculator.compute(
             event.entityId(), event.operation().name(), event.payload());
 
@@ -135,10 +152,14 @@ public class CalendarEventHandler implements IEventHandler {
             SourceAwareMerge.mergeCalendarEvent(current, executableId, defaultUserId, payload);
         ExecutableSnapshot processed =
             domainChangeProcessor.process(current, merged, ExternalSystem.APPLE);
-        executableRepo.upsert(processed);
-        // Score the persisted merged row (ADR-020, D2). For an APPLE origin the reflector stages no
-        // extra event: the CalendarEventSyncedEvent below already carries the fresh score to Notion.
-        priorityReflector.reflect(executableId, ExternalSystem.APPLE);
+        // See ReminderEventHandler: an echo that changes nothing only refreshes the mapping.
+        boolean changed = !routing.addsNothing(CommandType.CALENDAR_EVENT, current, processed);
+        if (changed) {
+            executableRepo.upsert(processed);
+            // Score the persisted merged row (ADR-020, D2). For an APPLE origin the reflector stages no
+            // extra event: the CalendarEventSyncedEvent below already carries the fresh score to Notion.
+            priorityReflector.reflect(executableId, ExternalSystem.APPLE);
+        }
 
         if (existing.isEmpty()) {
             // An adopted echo carries the dead mapping of the identifier EventKit discarded. It goes
@@ -150,6 +171,11 @@ public class CalendarEventHandler implements IEventHandler {
             syncMappingRepo.update(buildSyncMapping(executableId, event.entityId(), checksum));
         }
 
+        if (!changed) {
+            log.debug("CALENDAR_EVENT {} says what executable {} already holds; only its mapping was refreshed",
+                event.entityId(), executableId);
+            return;
+        }
         outboxRepo.append(buildOutboxEvent(event, executableId, "CalendarEventSyncedEvent"));
         log.info("CALENDAR_EVENT {} ({}) persisted as executable {}",
             event.entityId(), event.operation(), executableId);
@@ -223,9 +249,16 @@ public class CalendarEventHandler implements IEventHandler {
 
         UUID localId = existing.get().localId();
 
-        if (executableRepo.findById(localId).isEmpty()) {
+        Optional<CoreExecutable> executable = executableRepo.findById(localId);
+        if (executable.isEmpty()) {
             log.warn("CALENDAR_EVENT {} DELETE maps to local {}, which no longer exists; no-op",
                 event.entityId(), localId);
+            return;
+        }
+        if (!routing.allowsDeleting(CommandType.CALENDAR_EVENT,
+                executable.get().type(), executable.get().sourceCalendar())) {
+            log.info("CALENDAR_EVENT {} belonged to a calendar outside the Apple scope; DELETE event {} discarded",
+                event.entityId(), event.eventId());
             return;
         }
 

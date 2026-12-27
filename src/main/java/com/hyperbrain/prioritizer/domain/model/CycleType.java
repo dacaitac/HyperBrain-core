@@ -15,5 +15,9 @@ public enum CycleType {
     OBJECTIVE,
     PROJECT,
     PHASE,
-    ROUTINE
+    ROUTINE,
+    /** Area of responsibility: classifies, never adds priority (ADR-036). */
+    AREA,
+    /** Long-range vision: classifies only, no alignment weight. */
+    VISION
 }

@@ -6,6 +6,7 @@ import com.hyperbrain.planner.domain.model.SleepStageSample;
 import com.hyperbrain.planner.domain.port.out.PlannerStateRepository;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,7 +47,7 @@ class NapActivityRecorderTest {
     void setUp() {
         repository = mock(PlannerStateRepository.class);
         outboxRepository = mock(OutboxRepository.class);
-        recorder = new NapActivityRecorder(repository, outboxRepository);
+        recorder = new NapActivityRecorder(repository, outboxRepository, TestFeatures.shipped());
     }
 
     @Test

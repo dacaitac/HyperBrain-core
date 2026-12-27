@@ -1,0 +1,209 @@
+# The single source of truth for what the core does and how each feature is tuned.
+#
+# Every feature is a node that gathers its `enabled` switch AND all of its own configuration. A node
+# without `enabled` is configuration shared by several features.
+#
+# Production overrides this file with /config/features.yml, which only needs the keys that differ.
+# Environment variables, system properties and command-line arguments are rejected at startup for
+# anything under app.features, and so are unknown keys (a typo would otherwise be ignored silently).
+# A missing key or an unmet dependency between features also stops the startup, naming the culprits.
+app:
+  features:
+    sync:
+      # What part of Apple exists for the core, in both directions. An item of any other list or
+      # calendar is ignored: never created, updated or deleted because of it, and never written to.
+      apple-scope:
+        reminder-lists: [ "Reminders" ]
+        # Empty means no calendar event comes in or goes out.
+        calendars: [ ]
+      notion-inbound:
+        enabled: true
+      notion-outbound:
+        enabled: true
+      apple-inbound:
+        enabled: true
+        # How long after writing a calendar event an unmapped inbound CREATED with the same title and
+        # window is still read as the echo of that write. EventKit reassigns an event's identifier when
+        # it moves between accounts, so our own event comes back wearing an identifier nobody has seen.
+        # Wide enough for the satellite's notification lag, short enough never to adopt an unrelated one.
+        echo-window: PT10M
+      apple-outbound:
+        enabled: true
+        # mark-completed: a DONE row checks its reminder off and keeps its calendar event.
+        # delete: a DONE row removes its reminder or event from Apple.
+        on-completion: mark-completed
+        # List for a reminder whose row does not say where it belongs (e.g. it was born in Notion).
+        default-reminder-list: "Reminders"
+        # List that BUYING rows are pinned to; they stay out of Apple unless it is in the scope above.
+        shopping-list: "Compras"
+        # Destination calendar by executable type. AGENDA always goes to this calendar, whichever one
+        # it was read from. The write only happens if the calendar is in the scope above.
+        calendar-names:
+          ACTIVITY: HyperBrain
+          LEARNING_SESSION: HyperBrain
+          TIME_BLOCK: Trabajo
+          AGENDA: DanielC
+      # Delivers pending outbox events; every outbound feature needs it.
+      outbox-relay:
+        enabled: true
+        # LISTEN/NOTIFY drains immediately; the poll is the backup that recovers what it missed.
+        listen-enabled: true
+        poll-interval-ms: 30000
+        batch-size: 50
+      # Creates the page again when Notion answers that the mapped one no longer exists.
+      notion-recreate-missing:
+        enabled: false
+      # Creates the Apple item when an already existing row that was never linked is updated.
+      apple-create-unlinked:
+        enabled: false
+      # HTTP endpoint that re-reads every Notion page.
+      notion-backfill-endpoint:
+        enabled: false
+      # POST /internal/notion/fingerprints: records the checksums of rows loaded outside the sync.
+      notion-fingerprint-tool:
+        enabled: false
+      # POST /internal/apple/links: links existing reminders with their rows.
+      apple-link-tool:
+        enabled: false
+
+    # Domain rules applied to every incoming change.
+    rules:
+      end-time-invariant:
+        enabled: false
+      completion-reactivation:
+        enabled: false
+      completion-outcome:
+        enabled: false
+      progress-recalculation:
+        enabled: false
+      recurrence-clone:
+        enabled: false
+      containment:
+        enabled: false
+      block-closure-release:
+        enabled: false
+      # Settles open time blocks whose window has passed.
+      time-block-expiry:
+        enabled: false
+        poll-interval-ms: 60000
+      # Day-close sweep of what expired: HABIT/LEAD_MEASURE/ACTIVITY/AGENDA fail, TASK is re-dated,
+      # BUYING loses its date. A replan runs it too, when enabled.
+      overdue-sweep:
+        enabled: false
+        cron: "0 0 3 * * *"
+        zone: America/Bogota
+
+    prioritizer:
+      # Rescores a row when a change comes in.
+      on-ingestion:
+        enabled: false
+      # Rescores the whole day as urgency advances.
+      hourly-tick:
+        enabled: false
+        cron: "0 0 * * * *"
+        zone: America/Bogota
+
+    planner:
+      # Shape of the deterministic day, used by both replan and morning-dispatch.
+      floor:
+        # start/end: the hours kept free of work. band-start/band-end: the hours the meal may slide in.
+        meals:
+          - { label: breakfast, start: "07:00", end: "07:30", band-start: "05:30", band-end: "10:00" }
+          - { label: lunch, start: "12:30", end: "13:30", band-start: "11:30", band-end: "14:30" }
+          - { label: dinner, start: "19:00", end: "20:00", band-start: "18:00", band-end: "21:30" }
+        # DOMAIN FORMULA: priority-score band within which same-context work is regrouped. A tie-break
+        # inside a band, never a reordering across bands.
+        batch-band-width: 0.10
+      # Agenda on demand (REPLAN_AGENDA command).
+      replan:
+        enabled: false
+        # An older command is discarded instead of replanning from a long-gone instant.
+        staleness-hours: 2
+      # Agenda generated on its own at the estimated wake time.
+      morning-dispatch:
+        enabled: false
+        # The cadence must match trigger-tolerance-minutes so no trigger is missed between ticks.
+        poll-cron: "0 */5 * * * *"
+        zone: America/Bogota
+        lead-offset-minutes: 10
+        hysteresis-margin-minutes: 15
+        trigger-tolerance-minutes: 5
+      # Generates the agenda through the ia-jobs queue instead of in the triggering call.
+      async-materialization:
+        enabled: false
+        # Above the slowest generation, so a job is not redelivered while it runs.
+        visibility-timeout-seconds: 120
+      # Reminder sent to Apple when the generated day has nothing in it.
+      empty-agenda-notice:
+        enabled: false
+        reminder-list: "HyperBrain"
+        title: "No agenda blocks today"
+        body: "No useful blocks fit today's window — planned for tomorrow instead."
+      # Daily measurement of how much of the plan was executed.
+      adherence-rollup:
+        enabled: false
+        cron: "0 30 3 * * *"
+        zone: America/Bogota
+        # DOMAIN FORMULA: minutes of real work from which a block counts as executed.
+        executed-min-minutes: 5
+        # DOMAIN FORMULA: a day below this adherence and without replans counts as abandoned.
+        abandonment-adherence-threshold: 0.5
+
+    telemetry:
+      # Consumer of the telemetry-events queue.
+      ingestion:
+        enabled: false
+      # Sleep samples that arrive with a replan command.
+      device-sleep:
+        enabled: false
+      # Sleep score typed by hand (SLEEP_SCORE command).
+      manual-sleep-score:
+        enabled: false
+      # DOMAIN FORMULA: calibration of the sleep score, used by ingestion and device-sleep.
+      sleep-score:
+        # Must add up to 1.0.
+        weights: { duration: 0.45, efficiency: 0.30, deep: 0.10, rem: 0.10, waso: 0.05 }
+        # Hours slept: 0 at zero-floor, 100 between full-lower and plateau-upper, then points per hour.
+        duration-hours: { zero-floor: 3.0, full-lower: 7.0, plateau-upper: 10.0, oversleep-slope-per-hour: 15.0 }
+        # Time asleep over time in bed: 0 at zero, 100 at full.
+        efficiency: { zero: 0.75, full: 0.90 }
+        # Fraction of the night in each phase: 100 inside [full-low, full-high], 0 at the outer edges.
+        deep-band: { zero-low: 0.02, full-low: 0.13, full-high: 0.23, zero-high: 0.35 }
+        rem-band: { zero-low: 0.10, full-low: 0.20, full-high: 0.25, zero-high: 0.35 }
+        # Minutes awake during the night: 100 up to full-max, 0 from zero.
+        waso-minutes: { full-max: 20.0, zero: 60.0 }
+      # Records a nap found in the device sleep as an activity.
+      nap-recording:
+        enabled: false
+        cycle-name: "Sueño"
+        title: "Siesta"
+        min-duration-minutes: 15
+      # Purges processed raw telemetry.
+      retention:
+        enabled: false
+        cron: "0 45 3 * * *"
+        zone: America/Bogota
+        retention-days: 90
+
+    cognitive:
+      # The LLM arranges the generated day. Also needs spring.ai.model.chat=anthropic and its API key.
+      llm-proposal:
+        enabled: false
+        # If the LLM drops more than this fraction of a day, the deterministic day is kept instead.
+        max-drop-fraction: 0.8
+        committee:
+          # 1 (gentle day) to 100 (full-throttle day).
+          intensity: 100
+          # NONE | VACATION | SPRINT | RECOVERY | TRAVEL
+          special-context: NONE
+      # Lets the LLM word the coach's message; when off a fixed template is used.
+      coach-voice:
+        enabled: false
+
+    maintenance:
+      # Deletes outbox events that were delivered long ago.
+      outbox-purge:
+        enabled: false
+        cron: "0 0 3 * * *"
+        zone: America/Bogota
+        retention-days: 7

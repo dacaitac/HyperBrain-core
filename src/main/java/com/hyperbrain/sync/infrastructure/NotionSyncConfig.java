@@ -4,8 +4,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Binds {@link NotionSyncProperties}. The Notion beans themselves are gated by
- * {@code app.sync.notion.enabled} so a deployment without a token runs Apple-only.
+ * Binds {@link NotionSyncProperties}. The Notion beans themselves exist only while
+ * {@code sync.notion-inbound} or {@code sync.notion-outbound} is on.
  */
 @Configuration
 @EnableConfigurationProperties(NotionSyncProperties.class)

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hyperbrain.core.application.event.SubtaskCompletedPayload;
 import com.hyperbrain.core.domain.model.SubtaskCounts;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
@@ -35,7 +37,7 @@ import java.util.UUID;
  * that question lost its consumer when time estimation was retired.
  */
 @Component
-public class ProgressRecalculationRule implements DomainRule {
+public class ProgressRecalculationRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(ProgressRecalculationRule.class);
 
@@ -50,16 +52,18 @@ public class ProgressRecalculationRule implements DomainRule {
     public ProgressRecalculationRule(
         ExecutableStateRepository stateRepo,
         OutboxRepository outboxRepo,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        FeatureFlags features
     ) {
+        super(Feature.PROGRESS_RECALCULATION, features);
         this.stateRepo = stateRepo;
         this.outboxRepo = outboxRepo;
         this.objectMapper = objectMapper;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.parentId() == null || !statusChanged(previous, merged)
             || stateRepo.isSystemGenerated(merged.id())) {
             return merged;

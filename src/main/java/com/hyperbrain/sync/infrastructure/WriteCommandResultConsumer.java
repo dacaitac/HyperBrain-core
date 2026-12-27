@@ -17,11 +17,10 @@ import org.springframework.stereotype.Component;
  * {@link WriteCommandResultService}. On a malformed message it throws so the message is
  * redelivered and eventually redriven to the DLQ.
  *
- * <p>Gated by {@code app.sync.results-consumer.enabled} (default on); integration tests that
- * don't exercise the results channel switch it off so only one listener competes for the queue.
+ * <p>Runs while {@code sync.apple-outbound} is on: a command without its result never gets linked.
  */
 @Component
-@ConditionalOnProperty(name = "app.sync.results-consumer.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.features.sync.apple-outbound.enabled", havingValue = "true")
 public class WriteCommandResultConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(WriteCommandResultConsumer.class);

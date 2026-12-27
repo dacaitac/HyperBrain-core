@@ -269,7 +269,7 @@ public interface PlannerStateRepository {
      * Reads the display names of the given executables for the LLM-facing read model (#61, H3): the
      * {@code core_executable.name} of each candidate block, so the cognitive proposer can present the
      * titles to the model as <b>untrusted, delimited</b> content (anti prompt-injection). Only queried
-     * on the LLM path (when {@code app.cognitive.llm-propose.enabled} is on), so the floor path carries
+     * on the LLM path (when {@code cognitive.llm-proposal} is on), so the floor path carries
      * no extra read.
      *
      * @param executableIds the executables whose titles to read; never null, may be empty

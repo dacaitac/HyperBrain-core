@@ -1,5 +1,7 @@
 package com.hyperbrain.core.application.rule;
 
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.springframework.stereotype.Component;
@@ -15,15 +17,19 @@ import java.util.Set;
  * at its start.
  */
 @Component
-public class EndTimeInvariantRule implements DomainRule {
+public class EndTimeInvariantRule extends SwitchableRule {
 
     /** Executable types whose end_time is a real time-block boundary and must be preserved. */
     private static final Set<String> EVENT_TYPES =
         Set.of("ACTIVITY", "AGENDA", "LEARNING_SESSION", "TIME_BLOCK");
 
+    public EndTimeInvariantRule(FeatureFlags features) {
+        super(Feature.END_TIME_INVARIANT, features);
+    }
+
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.endTime() == null || EVENT_TYPES.contains(merged.type())) {
             return merged;
         }

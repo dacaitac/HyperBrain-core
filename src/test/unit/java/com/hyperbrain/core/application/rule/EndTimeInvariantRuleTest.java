@@ -1,6 +1,7 @@
 package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.shared.messaging.ExternalSystem;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.DisplayName;
@@ -21,7 +22,7 @@ class EndTimeInvariantRuleTest {
     private static final OffsetDateTime END =
         OffsetDateTime.of(2026, 7, 8, 15, 0, 0, 0, ZoneOffset.UTC);
 
-    private final EndTimeInvariantRule rule = new EndTimeInvariantRule();
+    private final EndTimeInvariantRule rule = new EndTimeInvariantRule(TestFeatures.ALL_ON);
 
     @ParameterizedTest(name = "type={0}")
     @ValueSource(strings = {"ACTIVITY", "AGENDA", "LEARNING_SESSION"})

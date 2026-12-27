@@ -1,5 +1,6 @@
 package com.hyperbrain.sync.domain.service;
 
+import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CalendarEventPayload;
 import com.hyperbrain.sync.domain.model.CommandType;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("WriteCommandFactory")
 class WriteCommandFactoryTest {
+
+    private static final AppleRouting ROUTING = routingTo(Map.of());
 
     private static final UUID COMMAND_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -35,7 +39,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, task, Operation.UPDATED, "EK-1");
+            COMMAND_ID, task, Operation.UPDATED, "EK-1", ROUTING);
 
         // Then
         assertThat(command).isPresent();
@@ -50,7 +54,7 @@ class WriteCommandFactoryTest {
         for (String type : new String[] {"HABIT", "LEAD_MEASURE"}) {
             CoreExecutable executable = executable(type, "TODO", START, null, "HyperBrain");
             Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-                COMMAND_ID, executable, Operation.CREATED, null);
+                COMMAND_ID, executable, Operation.CREATED, null, ROUTING);
             assertThat(command).as("type %s", type).isPresent();
             assertThat(command.get().commandType()).as("type %s", type).isEqualTo(CommandType.REMINDER);
             assertThat(((ReminderPayload) command.get().payload()).dueDate()).isEqualTo(START);
@@ -65,7 +69,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, buying, Operation.CREATED, null);
+            COMMAND_ID, buying, Operation.CREATED, null, ROUTING);
 
         // Then it is a reminder pinned to the dedicated shopping list, not "Personal".
         assertThat(command).isPresent();
@@ -80,7 +84,7 @@ class WriteCommandFactoryTest {
         CoreExecutable session = executable("LEARNING_SESSION", "TODO", START, END, "Study");
 
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, session, Operation.CREATED, null);
+            COMMAND_ID, session, Operation.CREATED, null, ROUTING);
 
         assertThat(command).isPresent();
         assertThat(command.get().commandType()).isEqualTo(CommandType.CALENDAR_EVENT);
@@ -97,14 +101,14 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, task, Operation.CREATED, null);
+            COMMAND_ID, task, Operation.CREATED, null, ROUTING);
 
         // Then
         assertThat(command).isPresent();
         ReminderPayload payload = (ReminderPayload) command.get().payload();
         assertThat(payload.completed()).isFalse();
         assertThat(payload.dueDate()).isNull();
-        assertThat(payload.listName()).isEmpty();
+        assertThat(payload.listName()).isEqualTo("Reminders");
     }
 
     @Test
@@ -115,7 +119,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, habit, Operation.UPDATED, "ek-1");
+            COMMAND_ID, habit, Operation.UPDATED, "ek-1", ROUTING);
 
         // Then: it stops showing among the active reminders, and it is an UPDATE, not a DELETE.
         assertThat(command).isPresent();
@@ -134,7 +138,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, buying, Operation.UPDATED, "ek-2");
+            COMMAND_ID, buying, Operation.UPDATED, "ek-2", ROUTING);
 
         // Then
         assertThat(command).isPresent();
@@ -152,7 +156,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, activity, Operation.CREATED, null);
+            COMMAND_ID, activity, Operation.CREATED, null, ROUTING);
 
         // Then
         assertThat(command).isPresent();
@@ -168,7 +172,7 @@ class WriteCommandFactoryTest {
         CoreExecutable activity = executable("ACTIVITY", "TODO", null, END, "Personal");
 
         // When / Then
-        assertThat(WriteCommandFactory.forUpsert(COMMAND_ID, activity, Operation.CREATED, null)).isEmpty();
+        assertThat(WriteCommandFactory.forUpsert(COMMAND_ID, activity, Operation.CREATED, null, ROUTING)).isEmpty();
     }
 
     @Test
@@ -179,7 +183,7 @@ class WriteCommandFactoryTest {
 
         // When — no calendar-name config: the empty source_calendar travels (SentinelAPI default)
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, block, Operation.UPDATED, "EK-block-1");
+            COMMAND_ID, block, Operation.UPDATED, "EK-block-1", ROUTING);
 
         // Then it is a time-boxed calendar event
         assertThat(command).isPresent();
@@ -208,7 +212,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, executable, Operation.CREATED, null, calendarNames);
+            COMMAND_ID, executable, Operation.CREATED, null, routingTo(calendarNames));
 
         // Then the configured calendar wins over source_calendar
         assertThat(command).isPresent();
@@ -223,7 +227,7 @@ class WriteCommandFactoryTest {
         CoreExecutable task = executable("TASK", "TODO", START, null, "Personal");
 
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, task, Operation.CREATED, null, calendarNames);
+            COMMAND_ID, task, Operation.CREATED, null, routingTo(calendarNames));
 
         assertThat(command).isPresent();
         assertThat(command.get().commandType()).isEqualTo(CommandType.REMINDER);
@@ -240,7 +244,7 @@ class WriteCommandFactoryTest {
 
         // When
         Optional<WriteCommand> command = WriteCommandFactory.forUpsert(
-            COMMAND_ID, agenda, Operation.UPDATED, "EK-1", calendarNames);
+            COMMAND_ID, agenda, Operation.UPDATED, "EK-1", routingTo(calendarNames));
 
         // Then it is writable and lands on the configured "DanielC" calendar
         assertThat(WriteCommandFactory.isWritable("AGENDA")).isTrue();
@@ -257,7 +261,7 @@ class WriteCommandFactoryTest {
     void unsupported_types_are_rejected() {
         for (String type : new String[] {"PROJECT", "CYCLE", "UNKNOWN"}) {
             CoreExecutable executable = executable(type, "TODO", START, END, null);
-            assertThat(WriteCommandFactory.forUpsert(COMMAND_ID, executable, Operation.CREATED, null))
+            assertThat(WriteCommandFactory.forUpsert(COMMAND_ID, executable, Operation.CREATED, null, ROUTING))
                 .as("type %s", type)
                 .isEmpty();
             assertThat(WriteCommandFactory.isWritable(type)).as("type %s", type).isFalse();
@@ -298,6 +302,10 @@ class WriteCommandFactoryTest {
         // Then
         assertThat(command).usingRecursiveComparison().isEqualTo(new WriteCommand(
             COMMAND_ID, CommandType.CALENDAR_EVENT, Operation.DELETED, "EK-9", null));
+    }
+
+    private static AppleRouting routingTo(Map<String, String> calendarNames) {
+        return new AppleRouting(List.of(), List.of(), "Reminders", "Compras", calendarNames);
     }
 
     private static CoreExecutable executable(

@@ -33,13 +33,14 @@ class CognitiveLlmAutoConfigurationTest {
         .withConfiguration(AutoConfigurations.of(
             org.springframework.ai.model.chat.client.autoconfigure.ChatClientAutoConfiguration.class,
             CognitiveLlmAutoConfiguration.class))
-        .withUserConfiguration(Collaborators.class);
+        .withUserConfiguration(Collaborators.class)
+        .withPropertyValues("app.features.cognitive.llm-proposal.max-drop-fraction=0.8");
 
     @Test
     @DisplayName("flag on + a ChatModel present → the gateway and the proposer are both created (LLM active)")
     void provider_present_creates_gateway_and_proposer() {
         runner
-            .withPropertyValues("app.cognitive.llm-propose.enabled=true")
+            .withPropertyValues("app.features.cognitive.llm-proposal.enabled=true")
             .withBean(ChatModel.class, () -> mock(ChatModel.class))
             .run(context -> {
                 assertThat(context).hasNotFailed();
@@ -52,7 +53,7 @@ class CognitiveLlmAutoConfigurationTest {
     @DisplayName("flag on + NO provider → the context loads without crashing, with no proposer (DEGRADED)")
     void provider_absent_degrades_without_crashing() {
         runner
-            .withPropertyValues("app.cognitive.llm-propose.enabled=true")
+            .withPropertyValues("app.features.cognitive.llm-proposal.enabled=true")
             .run(context -> {
                 assertThat(context).hasNotFailed();
                 assertThat(context).doesNotHaveBean(LlmGateway.class);
@@ -65,7 +66,7 @@ class CognitiveLlmAutoConfigurationTest {
     void supplied_stub_backs_the_proposer() {
         LlmGateway stub = prompt -> "{\"decisions\":[]}";
         runner
-            .withPropertyValues("app.cognitive.llm-propose.enabled=true")
+            .withPropertyValues("app.features.cognitive.llm-proposal.enabled=true")
             .withBean(LlmGateway.class, () -> stub)
             .run(context -> {
                 assertThat(context).hasNotFailed();

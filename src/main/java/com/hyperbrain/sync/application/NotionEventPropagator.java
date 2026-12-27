@@ -2,6 +2,8 @@ package com.hyperbrain.sync.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.messaging.IEventPropagator;
 import com.hyperbrain.shared.messaging.SyncedEntityType;
@@ -61,7 +63,8 @@ import java.util.UUID;
  * recipe is {@code SHA-256(external_id + operation + propertiesJson)}.
  *
  * <p>Failure handling (CA-13/CA-15): a page deleted manually in Notion ({@code 404}) repairs
- * the mapping — recreation on upsert, removal on delete. A persistent API failure marks the
+ * the mapping: removal on delete and, while {@code sync.notion-recreate-missing} is on, recreation on
+ * upsert; when it is off the page stays gone and the event is done. A persistent API failure marks the
  * mapping {@code sync_status=ERROR} (visible in Appsmith), increments the failure counter
  * (Grafana alerting, HU-11) and rethrows, leaving the outbox event unprocessed for retry.
  *
@@ -81,7 +84,7 @@ import java.util.UUID;
  * </ul>
  */
 @Service
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-outbound.enabled", havingValue = "true")
 public class NotionEventPropagator implements IEventPropagator {
 
     private static final Logger log = LoggerFactory.getLogger(NotionEventPropagator.class);
@@ -179,6 +182,7 @@ public class NotionEventPropagator implements IEventPropagator {
     private final NotionSyncProperties properties;
     private final ObjectMapper objectMapper;
     private final MeterRegistry meterRegistry;
+    private final FeatureFlags features;
 
     public NotionEventPropagator(
         SyncSnapshotRepository snapshotRepo,
@@ -187,7 +191,8 @@ public class NotionEventPropagator implements IEventPropagator {
         NotionHumanEditGuard humanEditGuard,
         NotionSyncProperties properties,
         ObjectMapper objectMapper,
-        MeterRegistry meterRegistry
+        MeterRegistry meterRegistry,
+        FeatureFlags features
     ) {
         this.snapshotRepo = snapshotRepo;
         this.syncMappingRepo = syncMappingRepo;
@@ -196,6 +201,7 @@ public class NotionEventPropagator implements IEventPropagator {
         this.properties = properties;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
+        this.features = features;
     }
 
     @Override
@@ -379,10 +385,20 @@ public class NotionEventPropagator implements IEventPropagator {
             recordSkip();
             return;
         }
-        Map<String, Object> patch = patchScope == null ? props : scopedProps(props, patchScope);
+        Map<String, Object> patch = withoutDisabledScores(
+            patchScope == null ? props : scopedProps(props, patchScope));
+        if (patch.isEmpty()) {
+            log.debug("Reflection for entity {} carries only scores and the prioritizer is off; skipped", localId);
+            return;
+        }
         try {
             notion.updatePage(externalId, patch);
         } catch (NotionPageNotFoundException ex) {
+            if (!features.isEnabled(Feature.NOTION_RECREATE_MISSING)) {
+                log.warn("Notion page {} for entity {} vanished; not recreated "
+                    + "({} is disabled)", externalId, localId, Feature.NOTION_RECREATE_MISSING.path());
+                return;
+            }
             log.warn("Notion page {} for entity {} vanished; recreating mapping (CA-15)",
                 externalId, localId);
             syncMappingRepo.deleteByExternalSystemAndId(EXTERNAL_SYSTEM, externalId);
@@ -398,6 +414,19 @@ public class NotionEventPropagator implements IEventPropagator {
             patchScope != null ? " (reflection, field-scoped)" : "");
     }
 
+    /**
+     * Drops the computed scores while no prioritizer feature keeps them current. They are left out
+     * rather than sent empty: an empty value would erase what the page already shows.
+     */
+    private Map<String, Object> withoutDisabledScores(Map<String, Object> props) {
+        if (Feature.PRIORITIZER.stream().anyMatch(features::isEnabled)) {
+            return props;
+        }
+        Map<String, Object> withoutScores = new LinkedHashMap<>(props);
+        withoutScores.keySet().removeAll(PRIORITY_REFLECTION_PROPS);
+        return withoutScores;
+    }
+
     private static Map<String, Object> scopedProps(Map<String, Object> fullProps, Set<String> scope) {
         Map<String, Object> scoped = new LinkedHashMap<>();
         for (String key : scope) {
@@ -411,7 +440,8 @@ public class NotionEventPropagator implements IEventPropagator {
 
     private void createPage(UUID localId, UUID userId, String dataSourceId,
                             Map<String, Object> props) {
-        String externalId = normalizePageId(notion.createPage(dataSourceId, props));
+        String externalId = normalizePageId(
+            notion.createPage(dataSourceId, withoutDisabledScores(props)));
         String checksum = checksum(externalId, Operation.CREATED, props);
         syncMappingRepo.insert(new SyncMapping(
             UUID.randomUUID(), userId, localId, EXTERNAL_SYSTEM,

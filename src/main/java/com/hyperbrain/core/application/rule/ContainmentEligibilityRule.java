@@ -1,6 +1,8 @@
 package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.core.domain.model.ContainmentPolicy;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.slf4j.Logger;
@@ -24,13 +26,17 @@ import org.springframework.stereotype.Component;
  * containment link, never the window.
  */
 @Component
-public class ContainmentEligibilityRule implements DomainRule {
+public class ContainmentEligibilityRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(ContainmentEligibilityRule.class);
 
+    public ContainmentEligibilityRule(FeatureFlags features) {
+        super(Feature.CONTAINMENT, features);
+    }
+
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.containerBlockId() == null || ContainmentPolicy.containable(merged.type())) {
             return merged;
         }

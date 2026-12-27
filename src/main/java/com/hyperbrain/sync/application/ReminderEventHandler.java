@@ -5,6 +5,8 @@ import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.sync.domain.model.AppleRouting;
+import com.hyperbrain.sync.domain.model.CommandType;
 import com.hyperbrain.sync.domain.model.EntityType;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.domain.model.Operation;
@@ -20,6 +22,7 @@ import com.hyperbrain.sync.infrastructure.PayloadParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
@@ -48,10 +51,14 @@ import java.util.UUID;
  * SYSTEM event: the {@code ReminderSyncedEvent} already carries {@code source_system=APPLE}, which
  * the Notion propagator re-reads post-commit and mirrors — the fresh score rides that event.
  *
+ * <p>A reminder of a list outside the scope ({@link AppleRouting}) is ignored: it neither creates,
+ * updates nor deletes anything.
+ *
  * <p>All writes happen inside the ingestion transaction started by
  * {@code SyncEventIngestionService} — rolling back on any exception lets SQS redeliver.
  */
 @Component
+@ConditionalOnProperty(name = "app.features.sync.apple-inbound.enabled", havingValue = "true")
 public class ReminderEventHandler implements IEventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderEventHandler.class);
@@ -67,6 +74,7 @@ public class ReminderEventHandler implements IEventHandler {
     private final DomainChangeProcessor domainChangeProcessor;
     private final OnIngestionPriorityReflector priorityReflector;
     private final PayloadParser payloadParser;
+    private final AppleRouting routing;
     private final UUID defaultUserId;
 
     public ReminderEventHandler(
@@ -77,6 +85,7 @@ public class ReminderEventHandler implements IEventHandler {
         DomainChangeProcessor domainChangeProcessor,
         OnIngestionPriorityReflector priorityReflector,
         PayloadParser payloadParser,
+        AppleRouting routing,
         @Value("${app.sync.default-user-id}") UUID defaultUserId
     ) {
         this.executableRepo = executableRepo;
@@ -86,6 +95,7 @@ public class ReminderEventHandler implements IEventHandler {
         this.domainChangeProcessor = domainChangeProcessor;
         this.priorityReflector = priorityReflector;
         this.payloadParser = payloadParser;
+        this.routing = routing;
         this.defaultUserId = defaultUserId;
     }
 
@@ -105,6 +115,11 @@ public class ReminderEventHandler implements IEventHandler {
 
     private void handleUpsert(SentinelEvent event) {
         ReminderPayload payload = payloadParser.parseReminder(event.payload());
+        if (!routing.allows(CommandType.REMINDER, payload.listName())) {
+            log.info("REMINDER {} is in list \"{}\", outside the Apple scope; event {} discarded",
+                event.entityId(), payload.listName(), event.eventId());
+            return;
+        }
         String checksum = ChecksumCalculator.compute(
             event.entityId(), event.operation().name(), event.payload());
 
@@ -125,10 +140,15 @@ public class ReminderEventHandler implements IEventHandler {
             SourceAwareMerge.mergeReminder(current, executableId, defaultUserId, payload);
         ExecutableSnapshot processed =
             domainChangeProcessor.process(current, merged, ExternalSystem.APPLE);
-        executableRepo.upsert(processed);
-        // Score the persisted merged row (ADR-020, D2). For an APPLE origin the reflector stages no
-        // extra event: the ReminderSyncedEvent below already carries the fresh score to Notion.
-        priorityReflector.reflect(executableId, ExternalSystem.APPLE);
+        // Apple's echo of our own write never matches the stored checksum (it adds fields we do not send),
+        // so what tells it apart from a real edit is that it changes nothing.
+        boolean changed = !routing.addsNothing(CommandType.REMINDER, current, processed);
+        if (changed) {
+            executableRepo.upsert(processed);
+            // Score the persisted merged row (ADR-020, D2). For an APPLE origin the reflector stages no
+            // extra event: the ReminderSyncedEvent below already carries the fresh score to Notion.
+            priorityReflector.reflect(executableId, ExternalSystem.APPLE);
+        }
 
         if (existing.isEmpty()) {
             syncMappingRepo.insert(buildSyncMapping(executableId, event.entityId(), checksum));
@@ -136,6 +156,11 @@ public class ReminderEventHandler implements IEventHandler {
             syncMappingRepo.update(buildSyncMapping(executableId, event.entityId(), checksum));
         }
 
+        if (!changed) {
+            log.debug("REMINDER {} says what executable {} already holds; only its mapping was refreshed",
+                event.entityId(), executableId);
+            return;
+        }
         outboxRepo.append(buildOutboxEvent(event, executableId, "ReminderSyncedEvent"));
         log.info("REMINDER {} ({}) persisted as executable {}", event.entityId(), event.operation(), executableId);
     }
@@ -153,10 +178,22 @@ public class ReminderEventHandler implements IEventHandler {
         }
 
         UUID executableId = existing.get().localId();
+        if (isOutOfScope(executableId)) {
+            log.info("REMINDER {} belonged to a list outside the Apple scope; DELETE event {} discarded",
+                event.entityId(), event.eventId());
+            return;
+        }
         executableRepo.deleteById(executableId);
         syncMappingRepo.deleteByExternalSystemAndId(EXTERNAL_SYSTEM, event.entityId());
         outboxRepo.append(buildOutboxEvent(event, executableId, "ReminderDeletedEvent"));
         log.info("REMINDER {} deleted (executable {})", event.entityId(), executableId);
+    }
+
+    /** A delete does not say which list the reminder was in, so the row's own record of it decides. */
+    private boolean isOutOfScope(UUID executableId) {
+        return executableRepo.findById(executableId)
+            .filter(row -> !routing.allowsDeleting(CommandType.REMINDER, row.type(), row.sourceCalendar()))
+            .isPresent();
     }
 
     private SyncMapping buildSyncMapping(UUID localId, String externalId, String checksum) {

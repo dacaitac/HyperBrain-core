@@ -4,6 +4,8 @@ import com.hyperbrain.core.application.event.ExecutableOutboxEvents;
 import com.hyperbrain.core.domain.model.TimeBlockExecutable;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.core.domain.port.out.TimeBlockExecutableRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,15 +51,18 @@ public class TimeBlockExpiryService {
     private final OutboxRepository outboxRepo;
     private final OverdueSweepService sweepService;
     private final ExecutableStateRepository stateRepo;
+    private final FeatureFlags features;
 
     public TimeBlockExpiryService(TimeBlockExecutableRepository timeBlockRepo,
                                   OutboxRepository outboxRepo,
                                   OverdueSweepService sweepService,
-                                  ExecutableStateRepository stateRepo) {
+                                  ExecutableStateRepository stateRepo,
+                                  FeatureFlags features) {
         this.timeBlockRepo = timeBlockRepo;
         this.outboxRepo = outboxRepo;
         this.sweepService = sweepService;
         this.stateRepo = stateRepo;
+        this.features = features;
     }
 
     /**
@@ -80,7 +85,9 @@ public class TimeBlockExpiryService {
             // a hard copy, and no later day will ever admit them again (Daniel, 2026-08-07). The
             // release is invoked here rather than in the domain chain because this closure never
             // passes through it: it is a direct write.
-            sweepService.releaseMembersOf(block.id(), now, stateRepo.findUserZone(block.userId()));
+            if (features.isEnabled(Feature.BLOCK_CLOSURE_RELEASE)) {
+                sweepService.releaseMembersOf(block.id(), now, stateRepo.findUserZone(block.userId()));
+            }
             stageSatelliteMirror(block);
             closed++;
             log.info("Block {} elapsed and was closed as done", block.id());

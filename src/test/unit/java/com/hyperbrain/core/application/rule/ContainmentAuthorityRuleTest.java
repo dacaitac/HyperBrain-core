@@ -2,6 +2,7 @@ package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.shared.messaging.ExternalSystem;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +30,7 @@ class ContainmentAuthorityRuleTest {
     @BeforeEach
     void setUp() {
         stateRepo = mock(ExecutableStateRepository.class);
-        rule = new ContainmentAuthorityRule(stateRepo);
+        rule = new ContainmentAuthorityRule(stateRepo, TestFeatures.ALL_ON);
     }
 
     @Test

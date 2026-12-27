@@ -18,7 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @IntegrationTest
-@TestPropertySource(properties = "app.sync.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false"
+})
 @DisplayName("CALENDAR_EVENT handler — full CRUD pipeline with multiple calendars (SQS → DB)")
 class CalendarEventHandlerIT {
 

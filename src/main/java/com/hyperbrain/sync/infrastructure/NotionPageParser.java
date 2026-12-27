@@ -48,7 +48,12 @@ public class NotionPageParser {
             optionName(props.path(NotionSchema.PROP_ENERGY), "select"),
             optionName(props.path(NotionSchema.PROP_MENTAL_LOAD), "select"),
             firstRelationId(props.path(NotionSchema.PROP_CYCLE)),
-            firstRelationId(props.path(NotionSchema.PROP_PARENT_TASK)));
+            firstRelationId(props.path(NotionSchema.PROP_PARENT_TASK)),
+            checkbox(props.path(NotionSchema.PROP_BLOCKED)),
+            checkbox(props.path(NotionSchema.PROP_KEEP)),
+            props.has(NotionSchema.PROP_FINISHED_ON)
+                ? orEmpty(dateBound(props.path(NotionSchema.PROP_FINISHED_ON), "start")) : null,
+            textIfPresent(props, NotionSchema.PROP_TICKET_ID));
     }
 
     /**
@@ -68,7 +73,10 @@ public class NotionPageParser {
             dateBound(props.path(NotionSchema.PROP_DATE), "start"),
             dateBound(props.path(NotionSchema.PROP_DATE), "end"),
             checkbox(props.path(NotionSchema.PROP_INACTIVE)),
-            firstRelationId(props.path(NotionSchema.PROP_PARENT_CYCLE)));
+            firstRelationId(props.path(NotionSchema.PROP_PARENT_CYCLE)),
+            optionName(props.path(NotionSchema.PROP_CYCLE_STATUS), "select"),
+            textIfPresent(props, NotionSchema.PROP_DESCRIPTION),
+            textIfPresent(props, NotionSchema.PROP_METRIC));
     }
 
     /**
@@ -111,6 +119,14 @@ public class NotionPageParser {
             content.append(plain != null ? plain : item.path("text").path("content").asText(""));
         }
         return content.isEmpty() ? null : content.toString();
+    }
+
+    private static String textIfPresent(JsonNode props, String name) {
+        return props.has(name) ? orEmpty(text(props.path(name))) : null;
+    }
+
+    private static String orEmpty(String value) {
+        return value != null ? value : "";
     }
 
     private static String optionName(JsonNode property, String kind) {

@@ -60,6 +60,7 @@ public final class NotionTaskInboundMapper {
         Map.entry("Agenda", "AGENDA"),
         Map.entry("Learning Session", "LEARNING_SESSION"),
         Map.entry("Buying", "BUYING"),
+        Map.entry("Ticket", "TICKET"),
         // ADR-039: TIME_BLOCK lives in the Tasks DB as a Type option.
         Map.entry("Time Block", "TIME_BLOCK"));
 
@@ -95,7 +96,7 @@ public final class NotionTaskInboundMapper {
             resolveStatus(page.statusName(), page.complete()),
             clamp(page.priorityScore(), 0.0, 1.0),
             page.urgencyScore(),
-            clamp(page.effortScore(), 0.0, 5.0),
+            null, // Notion Effort is minutes: stored in the execution profile, not as a score
             Boolean.TRUE.equals(page.important()),
             page.frequency(),
             parseNotionDate(page.dateStart()),

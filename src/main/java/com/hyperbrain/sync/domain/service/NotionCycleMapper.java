@@ -42,7 +42,15 @@ public final class NotionCycleMapper {
         "OBJECTIVE", "Objective",
         "PROJECT", "Project",
         "PHASE", "Phase",
-        "ROUTINE", "Routine");
+        "ROUTINE", "Routine",
+        "AREA", "Area",
+        "VISION", "Visión");
+
+    private static final Map<String, String> STATUS_TO_NOTION = Map.of(
+        "ACTIVE", "Activo",
+        "COMPLETED", "Logrado",
+        "PAUSED", "Pausado",
+        "ABANDONED", "Abandonado");
 
     private NotionCycleMapper() {
     }
@@ -68,8 +76,10 @@ public final class NotionCycleMapper {
                 snapshot.startDate().toString(),
                 snapshot.endDate() != null ? snapshot.endDate().toString() : null)
             : singletonMap("date", null));
-        props.put(NotionSchema.PROP_INACTIVE,
-            NotionTaskMapper.checkbox("COMPLETED".equals(snapshot.status())));
+        String notionStatus = snapshot.status() != null ? STATUS_TO_NOTION.get(snapshot.status()) : null;
+        if (notionStatus != null) {
+            props.put(NotionSchema.PROP_CYCLE_STATUS, NotionTaskMapper.select(notionStatus));
+        }
         props.put(NotionSchema.PROP_PARENT_CYCLE, parentExternalId != null
             ? NotionTaskMapper.relation(parentExternalId)
             : Map.of("relation", List.of()));

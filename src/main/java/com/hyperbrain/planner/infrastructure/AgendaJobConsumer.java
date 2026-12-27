@@ -5,11 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hyperbrain.planner.application.AgendaMaterializationService;
 import com.hyperbrain.planner.domain.model.DailyAgendaRequestedEvent;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import io.awspring.cloud.sqs.listener.Visibility;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -33,13 +33,11 @@ import org.springframework.stereotype.Component;
  * becomes a periodic {@code changeTo} heartbeat driven while the model runs; the seam and its knob
  * are in place now so that change touches only this method.
  *
- * <p>Gated by {@code app.planner.agenda-job-consumer.enabled} (default <b>off</b>,
- * {@code matchIfMissing = false}): the single-owner path stays dark until Daniel flips the cut-over in
- * prod, and integration tests keep it off unless they exercise the async cycle (competing-listener
- * gotcha, as with {@code app.sync.consumer.enabled}).
+ * <p>Exists while {@code planner.async-materialization} is on, the same switch that makes the
+ * triggers enqueue instead of generating in-process: one cannot be on without the other.
  */
 @Component
-@ConditionalOnProperty(name = "app.planner.agenda-job-consumer.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.planner.async-materialization.enabled", havingValue = "true")
 public class AgendaJobConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(AgendaJobConsumer.class);
@@ -51,12 +49,12 @@ public class AgendaJobConsumer {
     public AgendaJobConsumer(
         ObjectMapper objectMapper,
         AgendaMaterializationService materializationService,
-        @Value("${app.planner.agenda-job-consumer.visibility-timeout-seconds:120}")
-            int visibilityTimeoutSeconds
+        FeaturesProperties features
     ) {
         this.objectMapper = objectMapper;
         this.materializationService = materializationService;
-        this.visibilityTimeoutSeconds = visibilityTimeoutSeconds;
+        this.visibilityTimeoutSeconds =
+            features.planner().asyncMaterialization().visibilityTimeoutSeconds();
     }
 
     @SqsListener("${spring.cloud.aws.sqs.queues.ia-jobs}")

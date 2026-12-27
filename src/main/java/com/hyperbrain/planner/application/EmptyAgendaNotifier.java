@@ -1,5 +1,6 @@
 package com.hyperbrain.planner.application;
 
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.sync.domain.model.CommandType;
 import com.hyperbrain.sync.domain.model.Operation;
 import com.hyperbrain.sync.domain.model.PendingWriteCommand;
@@ -42,29 +43,28 @@ public class EmptyAgendaNotifier {
     private static final String COMMAND_ID_NAMESPACE = "hyperbrain-agenda-empty-command:";
     private static final String SIGNAL_LOCAL_ID_NAMESPACE = "hyperbrain-agenda-empty-signal:";
     private static final String STATUS_PENDING = "PENDING";
-    private static final String REMINDER_LIST_NAME = "HyperBrain";
-    private static final String EMPTY_DAY_TITLE = "No agenda blocks today";
-    private static final String EMPTY_DAY_BODY =
-        "No useful blocks fit today's window — planned for tomorrow instead.";
 
     private final WriteCommandPublisher commandPublisher;
     private final WriteCommandLogRepository commandLogRepo;
     private final WriteCommandWireMapper wireMapper;
+    private final FeaturesProperties.EmptyAgendaNotice config;
 
     public EmptyAgendaNotifier(
         WriteCommandPublisher commandPublisher,
         WriteCommandLogRepository commandLogRepo,
-        WriteCommandWireMapper wireMapper
+        WriteCommandWireMapper wireMapper,
+        FeaturesProperties features
     ) {
         this.commandPublisher = commandPublisher;
         this.commandLogRepo = commandLogRepo;
         this.wireMapper = wireMapper;
+        this.config = features.planner().emptyAgendaNotice();
     }
 
     /**
      * Emits the next-day proposal signal reminder directly, bypassing the block outbox path (there are
-     * no blocks to carry). The command id is deterministic per {@code (user, day)} so a retried
-     * dispatch never doubles the signal.
+     * no blocks to carry). Does nothing while the notice is disabled. The command id is deterministic
+     * per {@code (user, day)} so a retried dispatch never doubles the signal.
      *
      * @param userId          the user to notify; never null
      * @param today           the empty day being reported; never null
@@ -73,13 +73,17 @@ public class EmptyAgendaNotifier {
      */
     public void proposeNextDay(UUID userId, LocalDate today, String energyCriterion,
                                OffsetDateTime now) {
+        if (!config.enabled()) {
+            log.debug("Empty day {} of user {} not announced: the notice is disabled", today, userId);
+            return;
+        }
         UUID commandId = deterministicId(COMMAND_ID_NAMESPACE, userId, today);
         UUID signalLocalId = deterministicId(SIGNAL_LOCAL_ID_NAMESPACE, userId, today);
         String body = energyCriterion != null && !energyCriterion.isBlank()
-            ? EMPTY_DAY_BODY + "\n\n" + energyCriterion.trim()
-            : EMPTY_DAY_BODY;
+            ? config.body() + "\n\n" + energyCriterion.trim()
+            : config.body();
         ReminderPayload payload = new ReminderPayload(
-            EMPTY_DAY_TITLE, body, now, false, 0, "", REMINDER_LIST_NAME);
+            config.title(), body, now, false, 0, "", config.reminderList());
         WriteCommand command =
             new WriteCommand(commandId, CommandType.REMINDER, Operation.CREATED, null, payload);
 

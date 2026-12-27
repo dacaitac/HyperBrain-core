@@ -28,7 +28,14 @@ import static org.awaitility.Awaitility.await;
  * one context polls the queue.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.telemetry.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-inbound.enabled=false",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false",
+    "app.features.telemetry.ingestion.enabled=true"
+})
 @DisplayName("TelemetryConsumer — telemetry-events raw-first pipeline (ADR-016 #59)")
 class TelemetryConsumerIT {
 

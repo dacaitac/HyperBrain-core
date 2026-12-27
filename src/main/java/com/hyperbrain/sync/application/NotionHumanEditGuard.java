@@ -33,7 +33,7 @@ import java.time.OffsetDateTime;
  * guard returns false and the write-back proceeds as before.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-outbound.enabled", havingValue = "true")
 public class NotionHumanEditGuard {
 
     private static final Logger log = LoggerFactory.getLogger(NotionHumanEditGuard.class);

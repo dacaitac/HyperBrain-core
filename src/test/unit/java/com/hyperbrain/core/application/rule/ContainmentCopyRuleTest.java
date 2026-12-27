@@ -6,6 +6,7 @@ import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,7 @@ class ContainmentCopyRuleTest {
     void setUp() {
         stateRepo = mock(ExecutableStateRepository.class);
         outboxRepo = mock(OutboxRepository.class);
-        rule = new ContainmentCopyRule(stateRepo, outboxRepo);
+        rule = new ContainmentCopyRule(stateRepo, outboxRepo, TestFeatures.ALL_ON);
     }
 
     @Test

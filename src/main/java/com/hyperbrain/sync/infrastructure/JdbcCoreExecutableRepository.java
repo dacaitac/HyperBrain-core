@@ -122,6 +122,30 @@ class JdbcCoreExecutableRepository implements CoreExecutableRepository {
     }
 
     @Override
+    public void updateEstimatedMinutes(UUID executableId, int minutes) {
+        jdbcTemplate.update("""
+            INSERT INTO core_execution_profile (executable_id, estimated_minutes)
+            VALUES (?, ?)
+            ON CONFLICT (executable_id) DO UPDATE SET estimated_minutes = EXCLUDED.estimated_minutes
+            """, executableId, minutes);
+    }
+
+    @Override
+    public void updateTrackingFields(UUID executableId, Boolean blocked, Boolean keep,
+                                     String finishedOn, String ticketRef) {
+        jdbcTemplate.update("""
+            UPDATE core_executable SET
+                is_blocked  = COALESCE(CAST(? AS boolean), is_blocked),
+                keep        = COALESCE(CAST(? AS boolean), keep),
+                finished_on = CASE WHEN CAST(? AS text) IS NULL THEN finished_on
+                                   ELSE CAST(NULLIF(LEFT(?, 10), '') AS date) END,
+                ticket_ref  = CASE WHEN CAST(? AS text) IS NULL THEN ticket_ref
+                                   ELSE NULLIF(?, '') END
+            WHERE id = ?
+            """, blocked, keep, finishedOn, finishedOn, ticketRef, ticketRef, executableId);
+    }
+
+    @Override
     public void deleteById(UUID id) {
         jdbcTemplate.update(DELETE_BY_ID_SQL, id);
     }

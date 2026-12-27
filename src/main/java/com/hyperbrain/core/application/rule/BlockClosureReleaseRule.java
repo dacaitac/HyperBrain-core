@@ -3,6 +3,8 @@ package com.hyperbrain.core.application.rule;
 import com.hyperbrain.core.application.OverdueSweepService;
 import com.hyperbrain.core.domain.model.CompletionState;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.slf4j.Logger;
@@ -33,7 +35,7 @@ import java.time.OffsetDateTime;
  * ever put work into has nothing to let go.
  */
 @Component
-public class BlockClosureReleaseRule implements DomainRule {
+public class BlockClosureReleaseRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(BlockClosureReleaseRule.class);
 
@@ -43,14 +45,15 @@ public class BlockClosureReleaseRule implements DomainRule {
     private final ExecutableStateRepository stateRepo;
 
     public BlockClosureReleaseRule(OverdueSweepService sweepService,
-                                   ExecutableStateRepository stateRepo) {
+                                   ExecutableStateRepository stateRepo, FeatureFlags features) {
+        super(Feature.BLOCK_CLOSURE_RELEASE, features);
         this.sweepService = sweepService;
         this.stateRepo = stateRepo;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.systemGenerated() || !TIME_BLOCK.equals(merged.type())
             || !becameClosed(previous, merged)) {
             return merged;

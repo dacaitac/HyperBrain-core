@@ -2,6 +2,12 @@ spring:
   application:
     name: hyperbrain-core
 
+  # The later file wins, so production only lists the keys it changes.
+  config:
+    import:
+      - classpath:features.yml
+      - optional:file:/config/features.yml
+
   # Virtual threads for Tomcat, @Async and task scheduling (HU-14 CA-14). The outbox drain
   # additionally runs its propagators on a dedicated virtual-thread executor (PipelineConfig).
   threads:
@@ -55,7 +61,7 @@ spring:
   # spring.ai.model.chat=none, so the app and the whole test suite boot WITHOUT an API key (local/CI
   # never hold SPRING_AI_ANTHROPIC_API_KEY). Production turns the live LLM on by overriding
   # spring.ai.model.chat=anthropic together with SPRING_AI_ANTHROPIC_API_KEY and the
-  # app.cognitive.llm-propose flag. Tests always drive a deterministic stub — never a real call.
+  # cognitive.llm-proposal feature. Tests always drive a deterministic stub — never a real call.
   ai:
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
@@ -74,87 +80,14 @@ spring:
           # degraded to the floor on every large run. Raised with ample headroom; env-tunable.
           max-tokens: ${SPRING_AI_ANTHROPIC_MAX_TOKENS:16000}
 
+# What the core does lives in features.yml; here only how it is connected. See that file for the rules.
 app:
-  core:
-    # ADR-040 D4: the day-close sweep of what expired, dispatched by type (HABIT/LEAD_MEASURE/
-    # ACTIVITY/AGENDA → FAILED, TASK → re-dated to the reference day, BUYING → date cleared).
-    # It is what keeps the bag the next day draws from clean, so it lands BEFORE the window model.
-    #
-    # Deploy-safe default OFF: the sweep mutates real rows once a day and pushes those changes to
-    # Apple and Notion. Enable in prod via APP_CORE_OVERDUE_SWEEP_ENABLED=true when Daniel decides.
-    # Its own switch on purpose — the sweep is domain, not planner, and must be able to run while
-    # the planner flags stay dark. The TIME_BLOCK row of the same table is NOT here: a block's
-    # window closes intraday and is settled by app.timeblock's own minute-cadence sweep.
-    overdue-sweep:
-      enabled: ${APP_CORE_OVERDUE_SWEEP_ENABLED:false}
-      # Early enough that the closed day is really over and the bag is clean before the morning
-      # agenda is generated; the reference day is "today" in this zone.
-      cron: ${APP_CORE_OVERDUE_SWEEP_CRON:0 0 3 * * *}
-      zone: ${APP_CORE_OVERDUE_SWEEP_ZONE:America/Bogota}
-  cognitive:
-    llm-propose:
-      # HU-01c H3: the LLM propose-then-validate tier. Deploy-safe default OFF — the planner
-      # materializes the humanized floor exactly as H1/H2 (zero regression). Enable in prod via
-      # APP_COGNITIVE_LLM_PROPOSE_ENABLED=true, together with spring.ai.model.chat=anthropic and
-      # SPRING_AI_ANTHROPIC_API_KEY. Local/CI never turn it on against a real provider.
-      enabled: ${APP_COGNITIVE_LLM_PROPOSE_ENABLED:false}
-    # Catastrophic-over-drop backstop: if the LLM drops more than this fraction of a day's non-WIG
-    # blocks it gutted the floor's already-capped day, so that day degrades to the humanized floor.
-    # Deliberately HIGH — legitimate multi-day spreading is the LLM's authority and must not be
-    # clamped; this only catches the "near-empty day" pathology. Tunable by Daniel.
-    max-drop-fraction: ${APP_COGNITIVE_MAX_DROP_FRACTION:0.8}
-    committee:
-      # ADR-029 D5: the composed committee prompt's intensity dials. System properties for the MVP
-      # (single user) — NOT a per-user configuration table; see CommitteePromptProperties javadoc for
-      # the future multi-user migration this value (and the Notion database ids) will need.
-      # 1 (gentle day) .. 100 (full-throttle day); default 100 per Daniel (2026-07-26).
-      intensity: ${APP_COGNITIVE_COMMITTEE_INTENSITY:100}
-      # NONE | VACATION | SPRINT | RECOVERY | TRAVEL.
-      special-context: ${APP_COGNITIVE_COMMITTEE_SPECIAL_CONTEXT:NONE}
   sync:
-    consumer:
-      enabled: true
-      # Batch + long-polling tunables for SqsMessageListenerContainerFactory (CA-6, CA-9).
-      # max-messages-per-poll: maps to SQS MaxNumberOfMessages (max 10 per API constraint).
-      max-messages-per-poll: 10
-      # wait-time-seconds: maps to SQS WaitTimeSeconds; long-poll eliminates empty polls.
-      wait-time-seconds: 20
-      # visibility-timeout-seconds: how long a received message stays invisible in SQS.
-      # Criterion: p99 ingestion path (dedup + DB write + optional Notion write-back) ≈ 10 s;
-      # 3× safety margin = 30 s to absorb transient DB/Notion latency spikes.
-      visibility-timeout-seconds: 30
-    results-consumer:
-      # Listener of apple-commands-results.fifo; disable while the queue is not provisioned
-      # (a missing queue fails the listener container at startup).
-      enabled: ${SYNC_RESULTS_CONSUMER_ENABLED:true}
-    # Single-user MVP: every inbound Apple event is owned by this user.
+    # Single-user MVP: every inbound event is owned by this user.
     # Override via SYNC_DEFAULT_USER_ID env var in production.
     default-user-id: ${SYNC_DEFAULT_USER_ID:00000000-0000-0000-0000-000000000001}
-    # Apple write-back calendar routing by executable type (ADR-009 "configurable por usuario",
-    # core#64): SYSTEM-owned calendar events land on a named calendar instead of leaking the
-    # ingestion source_calendar. SentinelAPI resolve-or-creates the calendar by name. Reminder
-    # types (TASK/HABIT/LEAD_MEASURE/BUYING) are absent → they keep their list behaviour.
-    apple:
-      calendar-names:
-        ACTIVITY: HyperBrain
-        LEARNING_SESSION: HyperBrain
-        TIME_BLOCK: Trabajo
-        # core#65: AGENDA is now bidirectional — written back to the "DanielC" Google calendar.
-        # NOTE: every AGENDA write-back targets DanielC regardless of the calendar it was synced
-        # from, so an AGENDA that came from another Google calendar is (re)written to DanielC.
-        AGENDA: DanielC
-      # How long after writing a calendar event an unmapped inbound CREATED with the same title and
-      # window is still read as the echo of that write (CalendarEventHandler.adoptEcho). EventKit
-      # reassigns an event's identifier when it moves between accounts — which is exactly what the
-      # AGENDA routing above does when a row becomes AGENDA after its event was already written to an
-      # iCloud calendar — so our own event comes back wearing an identifier nobody has seen. Wide
-      # enough to cover the satellite's notification lag, short enough that an unrelated event created
-      # by hand later is never adopted.
-      echo-window: ${SYNC_APPLE_ECHO_WINDOW:PT10M}
-    # Notion write-back (HU-10). Disabled unless a token is provisioned (SOPS in Infra, CA-12);
-    # the data source ids are the Tasks/Cycles collections verified in issue #15.
+    # Connection to Notion, shared by both directions of the sync. The token comes from SOPS in Infra.
     notion:
-      enabled: ${NOTION_SYNC_ENABLED:false}
       token: ${NOTION_TOKEN:}
       tasks-data-source-id: ${NOTION_TASKS_DATA_SOURCE_ID:1bf8bc9c5d918171b7ea000b7e326082}
       cycles-data-source-id: ${NOTION_CYCLES_DATA_SOURCE_ID:1bf8bc9c5d9181e78737000b45812f45}
@@ -162,138 +95,21 @@ app:
       # database_id (automations) or a data_source_id (subscription); both are matched.
       tasks-database-id: ${NOTION_TASKS_DATABASE_ID:1bf8bc9c5d91812b8c97e5e6450858aa}
       cycles-database-id: ${NOTION_CYCLES_DATABASE_ID:1bf8bc9c5d9181d882cfe1f4aa38f295}
-      # ADR-039: TIME_BLOCK lives in the Tasks DB as a Type option; the dedicated Time Blocks
-      # database, its inbound kill-switch and its retention sweep are retired.
-  user-commands:
-    consumer:
-      # Listener of user-commands.fifo (HU-01b slice 2: «calcular» button + Sleep Score input).
-      # Deploy-safe default OFF: a missing queue fails the listener container at startup, and the
-      # queue is not provisioned until the Infra rollout. Enable in prod via
-      # USER_COMMANDS_CONSUMER_ENABLED=true once user-commands.fifo (+ DLQ) exists.
-      enabled: ${USER_COMMANDS_CONSUMER_ENABLED:false}
-    # A REPLAN_AGENDA whose occurred_at is older than this bound (consumer backlog after downtime)
-    # is discarded with a WARN instead of replanning from a long-gone instant (Daniel, 2026-07-11).
-    replan-staleness-hours: 2
-  outbox:
-    # Primary drain trigger is LISTEN/NOTIFY (OutboxListenConnection). This poll runs as a
-    # backup at a long interval to recover events that survived a connection drop or restart.
-    poll-interval-ms:   30000
-    batch-size:         50
-    retention-days:     7
+  runtime:
+    # Whether registered schedulers fire and registered queue listeners poll. Both stay on; tests turn
+    # them off to drive each job by hand. To stop a feature, disable it in features.yml instead.
     scheduling-enabled: true
-    notify-listen-enabled: true
-  timeblock:
-    # DR-08 expiry sweep (ADR-013): open blocks whose date_end passed settle as EXPIRED.
-    # One-minute cadence is enough — settlement is idempotent and race-safe.
-    expiry-poll-ms:     60000
-    scheduling-enabled: true
-  telemetry:
-    consumer:
-      # Listener of telemetry-events (ADR-016 raw-first, #59). Deploy-safe default OFF: the Standard
-      # queue is not provisioned until the Infra rollout, and a missing queue fails the listener
-      # container at startup. Enable in prod via APP_TELEMETRY_CONSUMER_ENABLED=true once
-      # telemetry-events (+ DLQ) exists. Integration tests keep it off (competing-listener discipline).
-      enabled: ${APP_TELEMETRY_CONSUMER_ENABLED:false}
-    # Retention sweep of the raw context_event landing zone (ADR-016): NORMALIZED/SKIPPED rows past the
-    # window are purged; ERROR rows are kept for diagnosis. retention-days is a sanctioned MVP default,
-    # CALIBRABLE by Daniel.
-    retention-days: ${APP_TELEMETRY_RETENTION_DAYS:90}
-    retention:
-      cron:               "0 45 3 * * *"
-      scheduling-enabled: true
-    # sleep_score formula calibration (ADR-016 v1.4.0, fixed + validated by the committee). Every value
-    # is a sanctioned MVP default PENDING DANIEL's ratification (a domain formula) — the code falls back
-    # to the same defaults per section when omitted.
-    sleep-score:
-      # Sub-score weights (must sum to 1.0): Duration 45%, Efficiency 30%, Deep 10%, REM 10%, WASO 5%.
-      weights:       { duration: 0.45, efficiency: 0.30, deep: 0.10, rem: 0.10, waso: 0.05 }
-      # Duration (TST) curve, hours: 0 at/below zero-floor, ramp to 100 at full-lower, flat plateau to
-      # plateau-upper (9–10h never penalizes), then a very gentle oversleep slope (points per hour).
-      duration-hours: { zero-floor: 3.0, full-lower: 7.0, plateau-upper: 10.0, oversleep-slope-per-hour: 15.0 }
-      # Efficiency (SE = TST/TIB): 0 at/below zero, 100 at/above full.
-      efficiency:    { zero: 0.75, full: 0.90 }
-      # Deep %N3 band (fraction of TST): full [full-low, full-high], falloff to 0 at zero-low/zero-high.
-      deep-band:     { zero-low: 0.02, full-low: 0.13, full-high: 0.23, zero-high: 0.35 }
-      # REM % band (fraction of TST): full [0.20, 0.25]; the 18–27% tolerance maps to ≈80 via the edges.
-      rem-band:      { zero-low: 0.10, full-low: 0.20, full-high: 0.25, zero-high: 0.35 }
-      # Fragmentation (WASO), minutes: 100 at/below full-max, 0 at/above zero.
-      waso-minutes:  { full-max: 20.0, zero: 60.0 }
-    rollup:
-      # H0 (#17): daily adherence + behavioral lead-measures rollup. Structured JSON line to stdout —
-      # the MVP telemetry sink (ADR-016 raw-first, no new table). Runs early over the PREVIOUS local
-      # day: after the DR-08 expiry sweep has settled yesterday's open blocks and before the
-      # wake-triggered morning dispatch overwrites the ritual proxy.
-      cron:               "0 30 3 * * *"
-      scheduling-enabled: true
-      # DOMAIN FORMULA (pending Daniel): a block counts as executed when its settled actual duration
-      # reaches this floor (temporal tolerance, minutes).
-      executed-min-minutes:            5
-      # DOMAIN FORMULA (pending Daniel): a day whose adherence is below this with zero replans is
-      # flagged abandoned (a day let go, not one actively re-adjusted).
-      abandonment-adherence-threshold: 0.5
-  prioritizer:
-    # #66a tick (a): recompute the day's Priority Scores as the urgency ramp advances and reflect
-    # only the moved rows to the satellites. Hourly, anchored to America/Bogota (see the scheduler).
-    tick-cron:          "0 0 * * * *"
-    scheduling-enabled: true
-  planner:
-    materialization:
-      # HU-01c H2 single-owner cut-over. OFF (default) = legacy synchronous path intact (the morning
-      # dispatch and the manual replan generate in-process) — the cut-over deploys inert. ON = the
-      # triggers emit a DailyAgendaRequestedEvent to ia-jobs and AgendaJobConsumer is the sole
-      # materializer. Flip is a gated decision by Daniel, paired with agenda-job-consumer.enabled.
-      async-enabled: ${APP_PLANNER_MATERIALIZATION_ASYNC_ENABLED:false}
-    agenda-job-consumer:
-      # Listener of ia-jobs for DailyAgendaRequestedEvent (HU-01c H2). Deploy-safe default OFF: the
-      # single-owner path stays dark until the cut-over. Enable in prod via
-      # APP_PLANNER_AGENDA_JOB_CONSUMER_ENABLED=true together with the async-enabled flip.
-      enabled: ${APP_PLANNER_AGENDA_JOB_CONSUMER_ENABLED:false}
-      # Visibility margin the consumer extends each job to on receipt (heartbeat seam): matches the
-      # ia-jobs queue sizing (120 s) so a long run (LLM tier, H3+) is not redelivered mid-flight. The
-      # listener factory default is 30 s (see app.sync.consumer.visibility-timeout-seconds).
-      visibility-timeout-seconds: 120
-    delivery:
-      # HU-01b morning dispatch: fire at estimated-wake + lead-offset, clamped ±hysteresis vs.
-      # yesterday's trigger (the 5-night wake median carries ~±40 min error). The poll cron cadence
-      # equals trigger-tolerance-minutes so no trigger window is missed between ticks.
-      lead-offset-minutes:        10
-      hysteresis-margin-minutes:  15
-      trigger-tolerance-minutes:  5
-      poll-cron:          "0 */5 * * * *"
-      # Deploy-safe default OFF (HU-01b): morning dispatch stays dark until the SentinelAPI
-      # write-back + "HyperBrain" calendar are live on the Mac Mini. Enable in prod via
-      # APP_PLANNER_DELIVERY_SCHEDULING_ENABLED=true once the rollout choreography is done.
-      scheduling-enabled: false
-    humanize:
-      # What survives of the floor's calibration after ADR-040 D1 retired the capacity discounts.
-      # The transition buffer, the minimum block and the occupancy band are gone with the mechanisms
-      # they calibrated: availability lives on the time axis, and nothing trims the tail of the day.
-      # Protected meal anchors the floor plans around. Local wall-clock times,
-      # resolved against the user's zone (America/Bogota in prod).
-      # start/end   = the hour the floor keeps free of work.
-      # band-start / band-end = the hours that meal may PLAUSIBLY sit at. The band of the day holding
-      # the meal is widened to them, so the intelligent layer may slide the meal inside the band and
-      # can never take it outside — breakfast at 15:00 was a real day this prevents.
-      meals:
-        - label: breakfast
-          start: "07:00"
-          end:   "07:30"
-          band-start: "05:30"
-          band-end:   "10:00"
-        - label: lunch
-          start: "12:30"
-          end:   "13:30"
-          band-start: "11:30"
-          band-end:   "14:30"
-        - label: dinner
-          start: "19:00"
-          end:   "20:00"
-          band-start: "18:00"
-          band-end:   "21:30"
-      # DOMAIN FORMULA (pending Daniel): priority-score band within which same-context work is
-      # regrouped adjacently, so it tends to land in the same window. A tie-break inside a band,
-      # never a reordering across priority bands.
-      batch-band-width: 0.10
+    listeners-enabled: true
+  # Polling shared by every queue listener (CA-6, CA-9).
+  sqs-listener:
+    # Maps to SQS MaxNumberOfMessages (max 10 per API constraint).
+    max-messages-per-poll: 10
+    # Maps to SQS WaitTimeSeconds; long-poll eliminates empty polls.
+    wait-time-seconds: 20
+    # How long a received message stays invisible in SQS.
+    # Criterion: p99 ingestion path (dedup + DB write + optional Notion write-back) ≈ 10 s;
+    # 3× safety margin = 30 s to absorb transient DB/Notion latency spikes.
+    visibility-timeout-seconds: 30
 
 management:
   endpoints:

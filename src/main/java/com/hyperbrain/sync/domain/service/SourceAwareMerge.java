@@ -84,11 +84,16 @@ public final class SourceAwareMerge {
         OffsetDateTime newStartTime = sameInstant(p.dueDate(), dueProjection)
             ? current.startTime()  // due date unchanged: preserve existing startTime
             : p.dueDate();         // due date changed: Apple takes authority over startTime
+        // A reminder cannot express an end, so one that is still due at the row's start says nothing
+        // about it. (For the types that must have no end, DR-01 clears it downstream.)
+        OffsetDateTime newEndTime = p.dueDate() != null && sameInstant(p.dueDate(), current.startTime())
+            ? current.endTime()
+            : null;
         return new ExecutableSnapshot(id, userId, current.parentId(), current.cycleId(),
             p.title(), p.notes(), current.type(), mergeCompletedFlag(current.status(), p.completed()),
             current.priorityScore(), current.urgencyScore(), current.effortScore(),
             current.isImportant(), current.frequency(),
-            newStartTime, null, p.listName(),
+            newStartTime, newEndTime, p.listName(),
             current.energyDrain(), current.mentalLoad(), current.impact(),
             current.systemGenerated(), current.containerBlockId());
     }
@@ -139,7 +144,7 @@ public final class SourceAwareMerge {
      * are SYSTEM-owned computed quantities: the inbound Notion values are ignored and the current
      * domain values are pinned, so a manual edit in Notion never poisons the score (the Prioritizer is
      * the sole writer, and the outbound mirror re-asserts the domain value on the next propagation).
-     * {@code effort_score} keeps its Notion authority — it has a genuine external producer.
+     * Notion {@code Effort} is expressed in minutes and feeds {@code estimated_minutes} instead.
      *
      * @param current          the current row joined with its profile, or null when unmapped
      * @param page             the parsed page
@@ -189,7 +194,7 @@ public final class SourceAwareMerge {
             mergeStatus(current.status(), page.statusName(), page.complete()),
             current.priorityScore(),
             current.urgencyScore(),
-            mergeNumber(current.effortScore(), NotionTaskInboundMapper.clamp(page.effortScore(), 0.0, 5.0)),
+            current.effortScore(),
             page.important() != null ? page.important() : current.isImportant(),
             mergeNumber(current.frequency(), page.frequency()),
             mergeInstant(current.startTime(), page.dateStart()),

@@ -20,7 +20,7 @@ import java.util.Optional;
  * degraded proposal and never returns a partially-corrected agenda: the bounded wall guard accepts the
  * LLM's arrangement whole or degrades whole.
  *
- * <p>Wired only when {@code app.cognitive.llm-propose.enabled} is on; with the flag off no
+ * <p>Wired only when {@code cognitive.llm-proposal} is on; with the flag off no
  * implementation bean exists and the planner materializes the humanized floor exactly as before (H1/H2,
  * zero regression).
  */

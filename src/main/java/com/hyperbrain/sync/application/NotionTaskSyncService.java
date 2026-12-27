@@ -1,6 +1,7 @@
 package com.hyperbrain.sync.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hyperbrain.core.domain.port.in.DomainChangeProcessor;
 import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
 import com.hyperbrain.shared.messaging.ExternalSystem;
@@ -52,7 +53,7 @@ import java.util.UUID;
  * transaction.
  */
 @Service
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-inbound.enabled", havingValue = "true")
 public class NotionTaskSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(NotionTaskSyncService.class);
@@ -121,6 +122,12 @@ public class NotionTaskSyncService {
         ExecutableSnapshot merged = SourceAwareMerge.mergeNotionTask(current, page, localId,
             defaultUserId, cycleId, relation.parentId(), relation.containerId());
 
+        // Inbound-only properties are not part of the outbound checksum, so they are stored before
+        // the echo check. Without a row (deleted elsewhere) there is nothing to attach them to.
+        if (current != null) {
+            storeInboundOnly(localId, page);
+        }
+
         // CA-4 echo check runs on the pre-rules snapshot so that stateful domain rules
         // (specifically RecurrenceCloneRule / DR-04) never fire on Notion echoes.
         // Rationale: the stored checksum was produced by NotionEventPropagator from the same
@@ -147,7 +154,13 @@ public class NotionTaskSyncService {
         Map<String, Object> canonicalProps =
             NotionTaskMapper.map(snapshot, page.cycleRelationId(), page.parentRelationId());
 
-        executableRepo.upsert(snapshot);
+        // A page can miss the checksum and still say what the row already says (e.g. the mapping has no
+        // checksum yet): then only the mapping is refreshed, and nobody downstream is notified.
+        boolean changed = !snapshot.sameStateAs(current);
+        if (changed) {
+            executableRepo.upsert(snapshot);
+        }
+        storeInboundOnly(localId, page);
         String checksum = ChecksumSupport.compute(page.pageId(), canonicalProps, objectMapper);
         OffsetDateTime syncedAt = page.lastEditedTime() != null ? page.lastEditedTime() : OffsetDateTime.now();
         Operation operation = mapping.isEmpty() ? Operation.CREATED : Operation.UPDATED;
@@ -158,9 +171,11 @@ public class NotionTaskSyncService {
             syncMappingRepo.update(new SyncMapping(mapping.get().id(), mapping.get().userId(), localId,
                 EXTERNAL_SYSTEM, page.pageId(), checksum, STATUS_SYNCED, syncedAt));
         }
-        appendOutbox(localId, page.pageId(), snapshot.type(),
-            operation == Operation.CREATED ? "ExecutableCreatedEvent" : "ExecutableUpdatedEvent",
-            operation);
+        if (changed) {
+            appendOutbox(localId, page.pageId(), snapshot.type(), snapshot.sourceCalendar(),
+                operation == Operation.CREATED ? "ExecutableCreatedEvent" : "ExecutableUpdatedEvent",
+                operation);
+        }
         // Recompute the priority on the just-upserted merged row and stage the NOTION-origin SYSTEM
         // reflection (RF-17: the NOTION event itself cannot reach Notion). It re-asserts Status +
         // Complete onto the page ONLY when the page's completion is out of sync with the canonical
@@ -201,12 +216,13 @@ public class NotionTaskSyncService {
         UUID localId = mapping.get().localId();
         // The executable type travels in the outbox payload so the Apple propagator can derive
         // the WriteCommand type (REMINDER vs CALENDAR_EVENT) after the row is gone.
-        String executableType = executableRepo.findById(localId)
-            .map(CoreExecutable::type)
-            .orElse(null);
+        // The list it came from travels too: it decides whether the Apple entity may be touched.
+        Optional<CoreExecutable> executable = executableRepo.findById(localId);
         executableRepo.deleteById(localId);
         syncMappingRepo.deleteByExternalSystemAndId(EXTERNAL_SYSTEM, pageId);
-        appendOutbox(localId, pageId, executableType, "ExecutableDeletedEvent", Operation.DELETED);
+        appendOutbox(localId, pageId, executable.map(CoreExecutable::type).orElse(null),
+            executable.map(CoreExecutable::sourceCalendar).orElse(null),
+            "ExecutableDeletedEvent", Operation.DELETED);
         log.info("TASK page {} deleted (executable {})", pageId, localId);
         return SyncOutcome.DELETED;
     }
@@ -222,6 +238,15 @@ public class NotionTaskSyncService {
      * @param externalId the {@code Parent Task} relation page id, or null
      * @return which local link the relation resolves to
      */
+    /** Notion {@code Effort} is minutes; an empty or negative value keeps what is stored. */
+    private void storeInboundOnly(UUID localId, NotionTaskPage page) {
+        executableRepo.updateTrackingFields(localId, page.blocked(), page.keep(),
+            page.finishedOn(), page.ticketRef());
+        if (page.effortScore() != null && page.effortScore() >= 0) {
+            executableRepo.updateEstimatedMinutes(localId, (int) Math.round(page.effortScore()));
+        }
+    }
+
     private ResolvedRelation resolveParentOrContainer(String externalId) {
         if (externalId == null) {
             return ResolvedRelation.NONE;
@@ -249,14 +274,19 @@ public class NotionTaskSyncService {
         static final ResolvedRelation NONE = new ResolvedRelation(null, null);
     }
 
-    private void appendOutbox(UUID localId, String pageId, String executableType,
+    private void appendOutbox(UUID localId, String pageId, String executableType, String sourceCalendar,
                               String eventType, Operation operation) {
-        String payload = String.format(
-            "{\"external_id\":\"%s\",\"operation\":\"%s\"%s}",
-            pageId, operation,
-            executableType != null ? ",\"type\":\"" + executableType + "\"" : "");
+        ObjectNode payload = objectMapper.createObjectNode()
+            .put("external_id", pageId)
+            .put("operation", operation.name());
+        if (executableType != null) {
+            payload.put("type", executableType);
+        }
+        if (sourceCalendar != null) {
+            payload.put("source_calendar", sourceCalendar);
+        }
         outboxRepo.append(new OutboxEvent(UUID.randomUUID(), AGGREGATE_TYPE, localId.toString(),
-            eventType, payload, EXTERNAL_SYSTEM, OffsetDateTime.now()));
+            eventType, payload.toString(), EXTERNAL_SYSTEM, OffsetDateTime.now()));
     }
 
     /**

@@ -34,10 +34,7 @@ import static org.awaitility.Awaitility.await;
  * the shared static Testcontainers for the rest of the suite.
  */
 @IntegrationTest
-@TestPropertySource(properties = {
-    "app.outbox.notify-listen-enabled=true",
-    "app.outbox.scheduling-enabled=false"
-})
+@TestPropertySource(properties = "app.features.sync.outbox-relay.listen-enabled=true")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("OutboxListenConnection — LISTEN/NOTIFY drain trigger")
 class OutboxListenNotifyIT {

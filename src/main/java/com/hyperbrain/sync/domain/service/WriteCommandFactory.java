@@ -1,5 +1,6 @@
 package com.hyperbrain.sync.domain.service;
 
+import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CalendarEventPayload;
 import com.hyperbrain.sync.domain.model.CommandType;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
@@ -31,12 +32,9 @@ import java.util.UUID;
  * boundary from whether the instant falls on local midnight (no time-of-day ⇒ all-day).
  *
  * <p>The Core does not persist EventKit list/calendar identifiers, so {@code list_id} /
- * {@code calendar_id} travel empty and {@code list_name} / {@code calendar_name} carry
- * {@code source_calendar}; SentinelAPI resolves the target list by name or falls back to
- * the default one. The one exception is {@code BUYING}: shopping items are gathered in a
- * dedicated {@link #BUYING_LIST_NAME} list regardless of their source, so SentinelAPI
- * resolve-or-creates that list, and a type transition into or out of {@code BUYING}
- * re-targets the reminder's list (moved on update by SentinelAPI).
+ * {@code calendar_id} travel empty and {@code list_name} / {@code calendar_name} carry the
+ * destination {@link AppleRouting} names; SentinelAPI resolve-or-creates it and moves the item there
+ * on update.
  */
 public final class WriteCommandFactory {
 
@@ -50,7 +48,7 @@ public final class WriteCommandFactory {
         "LEARNING_SESSION", CommandType.CALENDAR_EVENT,
         // ADR-039: after the TimeBlock collapse a block IS an executable; it write-backs as a
         // time-boxed EKEvent (start_time is always present on a block). Its destination calendar is
-        // config-driven per type (core#64): "Trabajo" by default, resolved in calendarNameFor.
+        // config-driven per type (core#64): "Trabajo" by default, resolved by AppleRouting.
         "TIME_BLOCK", CommandType.CALENDAR_EVENT,
         // core#65: AGENDA is now BIDIRECTIONAL — writable to its own named calendar ("DanielC",
         // a Google calendar verified writable via EventKit), no longer read-only. It rides the same
@@ -59,15 +57,6 @@ public final class WriteCommandFactory {
 
     private static final String STATUS_DONE = "DONE";
     private static final String STATUS_FAILED = "FAILED";
-
-    /** Executable type whose reminders are gathered in the dedicated shopping list. */
-    private static final String BUYING_TYPE = "BUYING";
-
-    /**
-     * Reminders list that gathers shopping items ({@code BUYING}), independent of their source
-     * list. SentinelAPI resolve-or-creates it by name, mirroring the managed event calendar.
-     */
-    private static final String BUYING_LIST_NAME = "Compras";
 
     private WriteCommandFactory() {}
 
@@ -90,30 +79,13 @@ public final class WriteCommandFactory {
      * @param executable current state of the {@code core_executable} row
      * @param operation  {@code CREATED} or {@code UPDATED}
      * @param entityId   EventKit identifier for UPDATED; {@code null} for CREATED
-     * @return the command, or empty if the executable must not be written to Apple
-     */
-    public static Optional<WriteCommand> forUpsert(
-        UUID commandId, CoreExecutable executable, Operation operation, String entityId) {
-        return forUpsert(commandId, executable, operation, entityId, Map.of());
-    }
-
-    /**
-     * Builds a CREATED/UPDATED command, routing calendar-event types to their configured
-     * destination calendar (core#64). {@code calendarNamesByType} maps an executable type to the
-     * named calendar its EKEvent must land on (ADR-009, configurable); a type absent from the map
-     * keeps the {@code source_calendar} default. Reminder types ignore the map.
-     *
-     * @param commandId           correlation id for the command
-     * @param executable          current state of the {@code core_executable} row
-     * @param operation           {@code CREATED} or {@code UPDATED}
-     * @param entityId            EventKit identifier for UPDATED; {@code null} for CREATED
-     * @param calendarNamesByType type → destination calendar name (never null; may be empty)
+     * @param routing    names the list or calendar the item lands on
      * @return the command, or empty if the executable must not be written to Apple
      */
     public static Optional<WriteCommand> forUpsert(
         UUID commandId, CoreExecutable executable, Operation operation, String entityId,
-        Map<String, String> calendarNamesByType) {
-        return payloadFor(executable, calendarNamesByType).map(payload -> new WriteCommand(
+        AppleRouting routing) {
+        return payloadFor(executable, routing).map(payload -> new WriteCommand(
             commandId, commandTypeOf(payload), operation, entityId, payload));
     }
 
@@ -142,23 +114,24 @@ public final class WriteCommandFactory {
         return commandTypeForExecutableType(executableType).isPresent();
     }
 
-    private static Optional<WritePayload> payloadFor(CoreExecutable executable,
-                                                     Map<String, String> calendarNamesByType) {
+    private static Optional<WritePayload> payloadFor(CoreExecutable executable, AppleRouting routing) {
         Optional<CommandType> commandType = commandTypeForExecutableType(executable.type());
         if (commandType.isEmpty()) {
             return Optional.empty();
         }
+        String destination = routing.destinationOf(
+            commandType.get(), executable.type(), executable.sourceCalendar());
         if (commandType.get() == CommandType.REMINDER) {
-            return Optional.of(reminderPayload(executable));
+            return Optional.of(reminderPayload(executable, destination));
         }
         // CALENDAR_EVENT: start_time is mandatory in the CalendarEventPayload contract (TD-03).
         if (executable.startTime() == null) {
             return Optional.empty();
         }
-        return Optional.of(calendarEventPayload(executable, calendarNamesByType));
+        return Optional.of(calendarEventPayload(executable, destination));
     }
 
-    private static ReminderPayload reminderPayload(CoreExecutable executable) {
+    private static ReminderPayload reminderPayload(CoreExecutable executable, String listName) {
         // A reminder is due at its start_time (HU-09c); end_time is cleared for reminder types
         // upstream (DR-01). All-day vs timed is derived downstream by SentinelAPI.
         OffsetDateTime dueDate = executable.startTime();
@@ -169,7 +142,7 @@ public final class WriteCommandFactory {
             isClosed(executable.status()),
             0,
             "",
-            reminderListName(executable));
+            listName);
     }
 
     /**
@@ -186,21 +159,7 @@ public final class WriteCommandFactory {
         return STATUS_DONE.equals(status) || STATUS_FAILED.equals(status);
     }
 
-    /**
-     * Resolves the target reminders list name. {@code BUYING} executables always go to the
-     * dedicated {@link #BUYING_LIST_NAME} list regardless of their {@code source_calendar}, so
-     * shopping items stay grouped; every other reminder type keeps its {@code source_calendar}
-     * (empty when unknown, letting SentinelAPI fall back to the default list).
-     */
-    private static String reminderListName(CoreExecutable executable) {
-        if (BUYING_TYPE.equals(executable.type())) {
-            return BUYING_LIST_NAME;
-        }
-        return executable.sourceCalendar() != null ? executable.sourceCalendar() : "";
-    }
-
-    private static CalendarEventPayload calendarEventPayload(CoreExecutable executable,
-                                                             Map<String, String> calendarNamesByType) {
+    private static CalendarEventPayload calendarEventPayload(CoreExecutable executable, String calendarName) {
         // all_day is left false here: SentinelAPI derives it at the Apple boundary from whether
         // start/end fall on local midnight (no time-of-day ⇒ all-day), the same rule reminders use.
         return new CalendarEventPayload(
@@ -210,23 +169,8 @@ public final class WriteCommandFactory {
             false,
             executable.description(),
             "",
-            calendarNameFor(executable, calendarNamesByType),
+            calendarName,
             null);
-    }
-
-    /**
-     * Resolves the destination calendar name for a calendar-event executable (core#64): the
-     * configured per-type name (ACTIVITY/LEARNING_SESSION → "HyperBrain", TIME_BLOCK → "Trabajo")
-     * takes precedence; a type absent from the map keeps the {@code source_calendar} default so
-     * pre-existing behaviour is preserved.
-     */
-    private static String calendarNameFor(CoreExecutable executable,
-                                          Map<String, String> calendarNamesByType) {
-        String configured = calendarNamesByType.get(executable.type());
-        if (configured != null && !configured.isBlank()) {
-            return configured;
-        }
-        return executable.sourceCalendar() != null ? executable.sourceCalendar() : "";
     }
 
     private static CommandType commandTypeOf(WritePayload payload) {

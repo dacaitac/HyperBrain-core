@@ -14,10 +14,14 @@ import com.hyperbrain.planner.domain.port.out.SleepDumpArchive;
 import com.hyperbrain.planner.domain.port.out.SleepRecordAssembler;
 import com.hyperbrain.planner.domain.port.out.SleepScoreStore;
 import com.hyperbrain.planner.domain.service.SleepSampleSessionParser;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.shared.messaging.ProcessedMessageStore;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InOrder;
 
 import java.nio.charset.StandardCharsets;
@@ -79,11 +83,17 @@ class UserCommandServiceTest {
     }
 
     private UserCommandService newService(boolean asyncMaterializationEnabled) {
+        return newService(TestFeatures.allOn(
+            "planner.async-materialization.enabled=" + asyncMaterializationEnabled,
+            "planner.replan.staleness-hours=" + STALENESS_HOURS));
+    }
+
+    private UserCommandService newService(FeaturesProperties features) {
         return new UserCommandService(
             processedMessageStore, agendaGenerationService, agendaJobEmitter, plannerStateRepository,
             sleepScoreStore, sleepRecordAssembler, sleepSampleSessionParser, sleepDumpArchive,
             napActivityRecorder,
-            Clock.fixed(NOW, ZoneOffset.UTC), STALENESS_HOURS, asyncMaterializationEnabled);
+            Clock.fixed(NOW, ZoneOffset.UTC), features);
     }
 
     /**
@@ -496,5 +506,39 @@ class UserCommandServiceTest {
             sleepScoreStore, sleepRecordAssembler, sleepSampleSessionParser, sleepDumpArchive);
         verify(processedMessageStore).markProcessed("user-command:" + COMMAND_ID, "REPLAN_AGENDA");
         verifyNoMoreInteractions(processedMessageStore);
+    }
+
+    @ParameterizedTest(name = "{0} with {1} off")
+    @CsvSource({"REPLAN_AGENDA, planner.replan", "SLEEP_SCORE, telemetry.manual-sleep-score"})
+    @DisplayName("a command of a feature that is off is dropped without a trace")
+    void command_of_a_disabled_feature_is_dropped(UserCommandType type, String feature) {
+        service = newService(TestFeatures.allOn(feature + ".enabled=false"));
+
+        service.handle(USER_ID, new UserCommand(COMMAND_ID, type, NOW.atOffset(ZoneOffset.UTC),
+            type == UserCommandType.SLEEP_SCORE ? new SleepScoreInput(80, LocalDate.of(2026, 7, 11)) : null, null));
+
+        verifyNoInteractions(processedMessageStore, agendaGenerationService, agendaJobEmitter, sleepScoreStore);
+    }
+
+    @Test
+    @DisplayName("with only device-sleep on, a replan command still records its sleep but plans nothing")
+    void sleep_is_recorded_without_replanning() {
+        service = newService(TestFeatures.with("telemetry.device-sleep.enabled=true"));
+        OffsetDateTime occurredAt = NOW.atOffset(ZoneOffset.UTC);
+        DeviceSleepSamples dump = sleepDump();
+        when(processedMessageStore.markProcessed("user-command:" + COMMAND_ID, "REPLAN_AGENDA")).thenReturn(true);
+        when(plannerStateRepository.loadUserZone(USER_ID)).thenReturn(BOGOTA);
+        givenTheDumpIsArchived(dump, occurredAt);
+        AggregatedSleep sleep = parsedSleep();
+        DeviceSleepRecord night = assembledRecord(sleep, occurredAt);
+        when(sleepSampleSessionParser.readSleepDays(dump, BOGOTA, occurredAt))
+            .thenReturn(List.of(theNight(dump, sleep, occurredAt)));
+        when(sleepRecordAssembler.assemble(sleep, occurredAt, RAW_DUMP_ID)).thenReturn(night);
+
+        service.handle(USER_ID, new UserCommand(
+            COMMAND_ID, UserCommandType.REPLAN_AGENDA, occurredAt, null, dump));
+
+        verify(sleepDumpArchive).archive(USER_ID, dump, SLEEP_DAY, occurredAt);
+        verifyNoInteractions(agendaGenerationService, agendaJobEmitter, napActivityRecorder);
     }
 }

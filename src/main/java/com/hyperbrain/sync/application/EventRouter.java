@@ -5,10 +5,10 @@ import com.hyperbrain.sync.domain.model.SentinelEvent;
 import com.hyperbrain.sync.domain.port.in.IEventHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,11 +25,9 @@ public class EventRouter {
 
     private final Map<EntityType, IEventHandler> handlers;
 
-    public EventRouter(List<IEventHandler> handlers) {
+    public EventRouter(ObjectProvider<IEventHandler> handlers) {
         this.handlers = new EnumMap<>(EntityType.class);
-        for (IEventHandler handler : handlers) {
-            this.handlers.put(handler.supportedType(), handler);
-        }
+        handlers.forEach(handler -> this.handlers.put(handler.supportedType(), handler));
     }
 
     /**

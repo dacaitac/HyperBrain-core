@@ -2,6 +2,7 @@ package com.hyperbrain.shared.config;
 
 import io.awspring.cloud.sqs.config.SqsMessageListenerContainerFactory;
 import io.awspring.cloud.sqs.listener.ListenerMode;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,10 +44,13 @@ public class SqsConfig {
     @Bean
     SqsMessageListenerContainerFactory<Object> defaultSqsListenerContainerFactory(
             SqsAsyncClient sqsAsyncClient,
-            SqsConsumerProperties props) {
+            SqsConsumerProperties props,
+            @Value("${app.runtime.listeners-enabled}") boolean listenersEnabled) {
 
         return SqsMessageListenerContainerFactory.builder()
             .configure(options -> options
+                // Off only in tests: contexts cached side by side would steal each other's messages.
+                .autoStartup(listenersEnabled)
                 // One message dispatched per listener invocation; batch polling happens
                 // transparently at the container level (CA-6).
                 .listenerMode(ListenerMode.SINGLE_MESSAGE)

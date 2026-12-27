@@ -4,6 +4,8 @@ import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.messaging.IEventPropagator;
 import com.hyperbrain.shared.messaging.IEventPublisher;
 import com.hyperbrain.shared.messaging.SyncedEntityType;
+import com.hyperbrain.support.TestBeans;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,10 +28,11 @@ import static org.mockito.Mockito.when;
 @DisplayName("OutboxWorker — propagator framework (CA-10/13/14/23)")
 class OutboxWorkerTest {
 
+    private static final int BATCH_SIZE = 50;
+
     @Mock private OutboxRepository repository;
     @Mock private IEventPublisher publisher;
 
-    private final OutboxProperties properties = new OutboxProperties();
     private SimpleAsyncTaskExecutor executor;
 
     @BeforeEach
@@ -43,7 +46,7 @@ class OutboxWorkerTest {
     void origin_equal_to_target_is_excluded_before_shouldPropagate() {
         // Given an APPLE-origin event and one propagator per satellite
         OutboxEvent event = event("CORE_EXECUTABLE", "APPLE");
-        when(repository.lockUnprocessedBatch(properties.getBatchSize())).thenReturn(List.of(event));
+        when(repository.lockUnprocessedBatch(BATCH_SIZE)).thenReturn(List.of(event));
         RecordingPropagator apple = new RecordingPropagator(ExternalSystem.APPLE);
         RecordingPropagator notion = new RecordingPropagator(ExternalSystem.NOTION);
 
@@ -62,7 +65,7 @@ class OutboxWorkerTest {
     void propagators_run_on_virtual_threads() {
         // Given a SYSTEM-origin event eligible for both propagators
         OutboxEvent event = event("CORE_EXECUTABLE", "SYSTEM");
-        when(repository.lockUnprocessedBatch(properties.getBatchSize())).thenReturn(List.of(event));
+        when(repository.lockUnprocessedBatch(BATCH_SIZE)).thenReturn(List.of(event));
         RecordingPropagator apple = new RecordingPropagator(ExternalSystem.APPLE);
         RecordingPropagator notion = new RecordingPropagator(ExternalSystem.NOTION);
 
@@ -82,7 +85,7 @@ class OutboxWorkerTest {
     void failing_propagator_does_not_cancel_sibling() {
         // Given Apple fails while Notion succeeds
         OutboxEvent event = event("CORE_EXECUTABLE", "SYSTEM");
-        when(repository.lockUnprocessedBatch(properties.getBatchSize())).thenReturn(List.of(event));
+        when(repository.lockUnprocessedBatch(BATCH_SIZE)).thenReturn(List.of(event));
         RecordingPropagator apple = new RecordingPropagator(ExternalSystem.APPLE);
         apple.failing = true;
         RecordingPropagator notion = new RecordingPropagator(ExternalSystem.NOTION);
@@ -97,11 +100,22 @@ class OutboxWorkerTest {
     }
 
     @Test
+    @DisplayName("an event whose destination is switched off is marked processed instead of blocking the queue")
+    void event_without_destination_is_processed() {
+        OutboxEvent event = event("CORE_EXECUTABLE", "NOTION");
+        when(repository.lockUnprocessedBatch(BATCH_SIZE)).thenReturn(List.of(event));
+
+        worker().drainBatch();
+
+        verify(repository).markProcessed(event.id());
+    }
+
+    @Test
     @DisplayName("shouldPropagate filters by entity classification (cycles never reach Apple)")
     void should_propagate_filters_by_entity_type() {
         // Given a cycle event: Apple rejects CYCLE, Notion accepts it
         OutboxEvent event = event("CORE_CYCLE", "SYSTEM");
-        when(repository.lockUnprocessedBatch(properties.getBatchSize())).thenReturn(List.of(event));
+        when(repository.lockUnprocessedBatch(BATCH_SIZE)).thenReturn(List.of(event));
         RecordingPropagator apple = new RecordingPropagator(ExternalSystem.APPLE);
         apple.acceptedEntityType = SyncedEntityType.EXECUTABLE;
         RecordingPropagator notion = new RecordingPropagator(ExternalSystem.NOTION);
@@ -117,7 +131,8 @@ class OutboxWorkerTest {
     }
 
     private OutboxWorker worker(IEventPropagator... propagators) {
-        return new OutboxWorker(repository, publisher, List.of(propagators), properties, executor);
+        return new OutboxWorker(repository, publisher,
+            TestBeans.providerOf(IEventPropagator.class, propagators), TestFeatures.shipped(), executor);
     }
 
     private static OutboxEvent event(String aggregateType, String sourceSystem) {

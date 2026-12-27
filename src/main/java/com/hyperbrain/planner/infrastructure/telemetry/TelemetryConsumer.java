@@ -25,15 +25,10 @@ import java.util.UUID;
  * ERROR — neither poisons the DLQ. A downstream DB fault during normalization propagates and is
  * redelivered (transient) → DLQ (persistent).
  *
- * <p>Gated by {@code app.telemetry.consumer.enabled}, default <b>off</b> ({@code matchIfMissing = false}
- * plus an off default in {@code application.yml}): the queue is not provisioned until the Infra rollout,
- * and a missing queue fails the listener container at startup. Integration tests keep it off for the
- * same competing-listener reason as the other consumers, enabling it per-test.
- *
  * <p>Single-user MVP: every envelope is owned by the default user (the collector does not carry a user id).
  */
 @Component
-@ConditionalOnProperty(name = "app.telemetry.consumer.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.telemetry.ingestion.enabled", havingValue = "true")
 public class TelemetryConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryConsumer.class);

@@ -43,7 +43,9 @@ class NotionBackfillIT {
     @DynamicPropertySource
     static void notionProperties(DynamicPropertyRegistry registry) {
         NOTION.start();
-        registry.add("app.sync.notion.enabled", () -> "true");
+        registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-backfill-endpoint.enabled", () -> "true");
         registry.add("app.sync.notion.base-url", NOTION::baseUrl);
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.tasks-data-source-id", () -> TASKS_DS);
@@ -127,6 +129,82 @@ class NotionBackfillIT {
         Integer outboxAfterSettled = jdbcTemplate.queryForObject(
             "SELECT count(*) FROM outbox_events", Integer.class);
         assertThat(outboxAfterSettled).isEqualTo(outboxAfterSettle);
+    }
+
+    @Test
+    @DisplayName("inbound-only properties are mirrored, and clearing them in Notion clears them even on an echo")
+    void mirrors_inbound_only_properties() {
+        // Given pages carrying the tracking properties
+        stubPages(
+            withProperties(cyclePage(), """
+                "Description":{"type":"rich_text","rich_text":[{"plain_text":"Why it matters"}]},
+                "Métrica":{"type":"rich_text","rich_text":[{"plain_text":"3 sessions a week"}]},"""),
+            withProperties(taskPage(TASK_PAGE_1, "Tracked task", null), """
+                "Bloqueado":{"type":"checkbox","checkbox":true},
+                "Conservar":{"type":"checkbox","checkbox":true},
+                "Terminado":{"type":"date","date":{"start":"2026-07-06"}},
+                "Ticket ID":{"type":"rich_text","rich_text":[{"plain_text":"ABC-12"}]},
+                "Effort":{"type":"number","number":45},"""));
+
+        // When
+        backfillService.backfill();
+
+        // Then
+        assertThat(jdbcTemplate.queryForMap("SELECT description, metric FROM core_cycle"))
+            .containsEntry("description", "Why it matters")
+            .containsEntry("metric", "3 sessions a week");
+        Map<String, Object> task = jdbcTemplate.queryForMap("""
+            SELECT e.is_blocked, e.keep, e.finished_on::text AS finished_on, e.ticket_ref, p.estimated_minutes
+            FROM core_executable e JOIN core_execution_profile p ON p.executable_id = e.id
+            """);
+        assertThat(task)
+            .containsEntry("is_blocked", true)
+            .containsEntry("keep", true)
+            .containsEntry("finished_on", "2026-07-06")
+            .containsEntry("ticket_ref", "ABC-12")
+            .containsEntry("estimated_minutes", 45);
+
+        // When they are emptied in Notion
+        stubPages(
+            withProperties(cyclePage(), """
+                "Description":{"type":"rich_text","rich_text":[]},
+                "Métrica":{"type":"rich_text","rich_text":[]},"""),
+            withProperties(taskPage(TASK_PAGE_1, "Tracked task", null), """
+                "Bloqueado":{"type":"checkbox","checkbox":false},
+                "Conservar":{"type":"checkbox","checkbox":false},
+                "Terminado":{"type":"date","date":null},
+                "Ticket ID":{"type":"rich_text","rich_text":[]},"""));
+        backfillService.backfill();
+
+        // Then
+        assertThat(jdbcTemplate.queryForMap("SELECT description, metric FROM core_cycle"))
+            .containsEntry("description", null)
+            .containsEntry("metric", null);
+        assertThat(jdbcTemplate.queryForMap(
+            "SELECT is_blocked, keep, finished_on, ticket_ref FROM core_executable"))
+            .containsEntry("is_blocked", false)
+            .containsEntry("keep", false)
+            .containsEntry("finished_on", null)
+            .containsEntry("ticket_ref", null);
+    }
+
+    private static String withProperties(String page, String properties) {
+        return page.replace("\"properties\":{", "\"properties\":{" + properties);
+    }
+
+    private void stubPages(String cycle, String task) {
+        NOTION.resetAll();
+        stubQuery(CYCLES_DS, cycle);
+        stubQuery(TASKS_DS, task);
+    }
+
+    private void stubQuery(String dataSource, String page) {
+        NOTION.stubFor(post(urlEqualTo("/v1/data_sources/" + dataSource + "/query"))
+            .willReturn(aResponse().withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBody("""
+                    {"object":"list","results":[%s],"has_more":false,"next_cursor":null}
+                    """.formatted(page))));
     }
 
     private void stubQueries() {

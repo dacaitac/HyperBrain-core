@@ -105,21 +105,21 @@ class NotionCycleMapperTest {
     }
 
     @Nested
-    @DisplayName("status → Inactive (checkbox, inverted)")
+    @DisplayName("status → Estado (select)")
     class Status {
 
         @Test
-        @DisplayName("ACTIVE maps to Inactive=false")
-        void active_is_not_inactive() {
-            assertThat(map(cycle("MCI", "ACTIVE", null, null)).get("Inactive"))
-                .isEqualTo(Map.of("checkbox", false));
+        @DisplayName("ACTIVE maps to Estado=Activo")
+        void active_maps_to_activo() {
+            assertThat(map(cycle("MCI", "ACTIVE", null, null)).get("Estado"))
+                .isEqualTo(Map.of("select", Map.of("name", "Activo")));
         }
 
         @Test
-        @DisplayName("COMPLETED maps to Inactive=true")
-        void completed_is_inactive() {
-            assertThat(map(cycle("MCI", "COMPLETED", null, null)).get("Inactive"))
-                .isEqualTo(Map.of("checkbox", true));
+        @DisplayName("COMPLETED maps to Estado=Logrado")
+        void completed_maps_to_logrado() {
+            assertThat(map(cycle("MCI", "COMPLETED", null, null)).get("Estado"))
+                .isEqualTo(Map.of("select", Map.of("name", "Logrado")));
         }
     }
 
@@ -158,7 +158,7 @@ class NotionCycleMapperTest {
 
             assertThat(props.keySet())
                 .doesNotContainAnyElementsOf(NotionSchema.READ_ONLY_PROPERTIES)
-                .containsOnly("Name", "Type", "Date", "Inactive", "Cycle Parent (Objective)");
+                .containsOnly("Name", "Type", "Date", "Estado", "Cycle Parent (Objective)");
         }
     }
 }

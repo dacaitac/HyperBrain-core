@@ -45,7 +45,7 @@ class NotionTaskInboundMapperTest {
         assertThat(snapshot).usingRecursiveComparison().isEqualTo(new ExecutableSnapshot(
             ID, USER_ID, PARENT_ID, CYCLE_ID,
             "Write tests", "Detailed description", "ACTIVITY", "IN_PROGRESS",
-            0.8, 0.6, 2.5,
+            0.8, 0.6, null,
             true, 3.0,
             OffsetDateTime.parse("2026-07-07T10:00:00-05:00"),
             OffsetDateTime.parse("2026-07-07T11:30:00-05:00"),
@@ -155,9 +155,9 @@ class NotionTaskInboundMapperTest {
         // When
         ExecutableSnapshot snapshot = NotionTaskInboundMapper.toSnapshot(page, ID, USER_ID, null, null, null);
 
-        // Then priority ∈ [0,1] and effort ∈ [0,5]
+        // Then priority ∈ [0,1]; Effort (minutes) never becomes a score
         assertThat(snapshot.priorityScore()).isEqualTo(1.0);
-        assertThat(snapshot.effortScore()).isEqualTo(5.0);
+        assertThat(snapshot.effortScore()).isNull();
     }
 
     @Test

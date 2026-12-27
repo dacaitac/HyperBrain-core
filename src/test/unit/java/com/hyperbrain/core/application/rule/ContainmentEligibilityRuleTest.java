@@ -1,6 +1,7 @@
 package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.shared.messaging.ExternalSystem;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +24,7 @@ class ContainmentEligibilityRuleTest {
 
     @BeforeEach
     void setUp() {
-        rule = new ContainmentEligibilityRule();
+        rule = new ContainmentEligibilityRule(TestFeatures.ALL_ON);
     }
 
     @ParameterizedTest(name = "{0} cannot be contained → container cleared, window kept")

@@ -5,6 +5,8 @@ import com.hyperbrain.cognitive.domain.model.CoachVoice;
 import com.hyperbrain.cognitive.domain.model.ScoreboardView;
 import com.hyperbrain.cognitive.domain.port.out.LlmGateway;
 import com.hyperbrain.cognitive.domain.port.out.DailyAdherenceQuery;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,8 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       day) a fresh line is computed; identical signals reuse the cached line.</li>
  * </ul>
  *
- * <p>The gateway is resolved per call through an {@link ObjectProvider}: it exists only when the LLM tier
- * is switched on ({@code app.cognitive.llm-propose.enabled} + a configured provider). Resolving lazily is
+ * <p>The gateway is resolved per call through an {@link ObjectProvider}: it exists only while
+ * an LLM feature is on and a provider is configured. Resolving lazily is
  * order-safe (the bean may be contributed after this service is built) and makes "no provider" just another
  * branch of the single degradation frontier — the templated line.
  */
@@ -48,16 +50,19 @@ public class CoachVoiceService {
     private final CoachVoicePromptBuilder promptBuilder;
     private final CoachVoiceTemplate template;
     private final ObjectProvider<LlmGateway> gatewayProvider;
+    private final FeatureFlags features;
 
     /** Lazy memoization by the day's hard signals: one LLM call per distinct signal set, not per render. */
     private final Map<CoachSignals, CoachVoice> cache = new ConcurrentHashMap<>();
 
     public CoachVoiceService(DailyAdherenceQuery adherenceQuery, CoachVoicePromptBuilder promptBuilder,
-                             CoachVoiceTemplate template, ObjectProvider<LlmGateway> gatewayProvider) {
+                             CoachVoiceTemplate template, ObjectProvider<LlmGateway> gatewayProvider,
+                             FeatureFlags features) {
         this.adherenceQuery = adherenceQuery;
         this.promptBuilder = promptBuilder;
         this.template = template;
         this.gatewayProvider = gatewayProvider;
+        this.features = features;
     }
 
     /**
@@ -95,6 +100,9 @@ public class CoachVoiceService {
      * completion). Total by construction — it always returns a valid, signal-anchored line.
      */
     private CoachVoice computeVoice(CoachSignals signals) {
+        if (!features.isEnabled(Feature.COACH_VOICE)) {
+            return CoachVoice.templated(template.render(signals));
+        }
         LlmGateway gateway = gatewayProvider.getIfAvailable();
         if (gateway == null) {
             return CoachVoice.templated(template.render(signals));

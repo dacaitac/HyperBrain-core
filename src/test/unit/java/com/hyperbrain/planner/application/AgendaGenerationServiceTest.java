@@ -25,6 +25,7 @@ import com.hyperbrain.planner.domain.service.HumanizedAgendaFloor;
 import com.hyperbrain.planner.domain.service.PlanningWindowResolver;
 import com.hyperbrain.planner.domain.service.RetimingBandResolver;
 import com.hyperbrain.planner.domain.service.SleepFrontierCalculator;
+import com.hyperbrain.shared.features.Feature;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.ObjectProvider;
@@ -118,7 +119,7 @@ class AgendaGenerationServiceTest {
             new ObjectMapper(),
             proposerProvider,
             sweepService,
-            sweepOnReplanEnabled);
+            feature -> feature == Feature.OVERDUE_SWEEP && sweepOnReplanEnabled);
     }
 
     /** An {@link ObjectProvider} with no {@link AgendaProposer} — the LLM tier is off (H1/H2 path). */

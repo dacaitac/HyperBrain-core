@@ -1,7 +1,6 @@
 package com.hyperbrain.sync.infrastructure;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hyperbrain.sync.domain.EventProcessingException;
@@ -81,17 +80,24 @@ public class WriteCommandWireMapper {
      * @return the command type, or empty when absent or not writable
      */
     public Optional<CommandType> extractCommandType(String outboxPayloadJson) {
+        return WriteCommandFactory.commandTypeForExecutableType(extractText(outboxPayloadJson, "type"));
+    }
+
+    /**
+     * Reads a text field of an outbox event payload.
+     *
+     * @param outboxPayloadJson raw outbox event payload (may be null/blank)
+     * @param field             the field to read
+     * @return the text, or null when the field is absent, not a text or the payload is unreadable
+     */
+    public String extractText(String outboxPayloadJson, String field) {
         if (outboxPayloadJson == null || outboxPayloadJson.isBlank()) {
-            return Optional.empty();
+            return null;
         }
         try {
-            JsonNode type = objectMapper.readTree(outboxPayloadJson).path("type");
-            if (!type.isTextual()) {
-                return Optional.empty();
-            }
-            return WriteCommandFactory.commandTypeForExecutableType(type.asText());
+            return objectMapper.readTree(outboxPayloadJson).path(field).textValue();
         } catch (JsonProcessingException ex) {
-            return Optional.empty();
+            return null;
         }
     }
 

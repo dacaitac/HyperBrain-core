@@ -23,7 +23,12 @@ import static org.awaitility.Awaitility.await;
  * a separate Spring context with its own SQS listener.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.sync.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false"
+})
 @DisplayName("SqsConsumer — inbound sync pipeline")
 class SqsConsumerIT {
 

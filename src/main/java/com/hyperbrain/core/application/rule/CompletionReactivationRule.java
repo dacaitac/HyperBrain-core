@@ -1,5 +1,7 @@
 package com.hyperbrain.core.application.rule;
 
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.springframework.stereotype.Component;
@@ -15,15 +17,19 @@ import org.springframework.stereotype.Component;
  * Guard: previous == null on CREATE — rule does not apply.
  */
 @Component
-public class CompletionReactivationRule implements DomainRule {
+public class CompletionReactivationRule extends SwitchableRule {
 
     private static final String TODO = "TODO";
     private static final String DONE = "DONE";
     private static final String IN_PROGRESS = "IN_PROGRESS";
 
+    public CompletionReactivationRule(FeatureFlags features) {
+        super(Feature.COMPLETION_REACTIVATION, features);
+    }
+
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (previous == null || !DONE.equals(previous.status()) || !TODO.equals(merged.status())) {
             return merged;
         }

@@ -5,6 +5,8 @@ import com.hyperbrain.core.domain.model.ContainedSchedule;
 import com.hyperbrain.core.domain.model.ContainerSchedule;
 import com.hyperbrain.core.domain.model.ContainmentPolicy;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
@@ -57,7 +59,7 @@ import java.util.UUID;
  * container-side fan-out.
  */
 @Component
-public class ContainmentCopyRule implements DomainRule {
+public class ContainmentCopyRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(ContainmentCopyRule.class);
 
@@ -66,14 +68,17 @@ public class ContainmentCopyRule implements DomainRule {
     private final ExecutableStateRepository stateRepo;
     private final OutboxRepository outboxRepo;
 
-    public ContainmentCopyRule(ExecutableStateRepository stateRepo, OutboxRepository outboxRepo) {
+    public ContainmentCopyRule(ExecutableStateRepository stateRepo,
+                               OutboxRepository outboxRepo,
+                               FeatureFlags features) {
+        super(Feature.CONTAINMENT, features);
         this.stateRepo = stateRepo;
         this.outboxRepo = outboxRepo;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.systemGenerated()) {
             return merged;
         }

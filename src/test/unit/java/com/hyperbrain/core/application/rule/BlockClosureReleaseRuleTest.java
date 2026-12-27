@@ -4,6 +4,7 @@ import com.hyperbrain.core.application.OverdueSweepService;
 import com.hyperbrain.core.domain.model.OverdueSweepReport;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
 import com.hyperbrain.shared.messaging.ExternalSystem;
+import com.hyperbrain.support.TestFeatures;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.support.ExecutableSnapshotBuilder;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +39,7 @@ class BlockClosureReleaseRuleTest {
         when(stateRepo.findUserZone(USER)).thenReturn(ZONE);
         when(sweepService.releaseMembersOf(any(), any(), any()))
             .thenReturn(new OverdueSweepReport(0, 0, 0));
-        rule = new BlockClosureReleaseRule(sweepService, stateRepo);
+        rule = new BlockClosureReleaseRule(sweepService, stateRepo, TestFeatures.ALL_ON);
     }
 
     @Test

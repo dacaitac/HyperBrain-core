@@ -33,7 +33,7 @@ import java.util.Map;
  * Time Blocks backfill any more.
  */
 @Service
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.sync.notion-backfill-endpoint.enabled", havingValue = "true")
 public class NotionBackfillService {
 
     private static final Logger log = LoggerFactory.getLogger(NotionBackfillService.class);

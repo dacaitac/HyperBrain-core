@@ -3,7 +3,7 @@ package com.hyperbrain.planner.domain.model;
 /**
  * Calibration constants for the {@code sleep_score} formula (ADR-016 v1.4.0, fixed and validated by
  * the expert committee). Every value is a <b>sanctioned MVP default pending Daniel's ratification</b>
- * (a domain formula) and is overridable from {@code app.telemetry.sleep-score.*}.
+ * (a domain formula) and is overridable from {@code telemetry.sleep-score}.
  *
  * <p>The score is a weighted sum of five sub-scores, each in {@code [0, 100]}:
  * <ul>
@@ -26,7 +26,7 @@ package com.hyperbrain.planner.domain.model;
  * wakefulness (ADR-016 v1.7.0 §2) efficiency and WASO are non-informative and are dropped, leaving
  * duration + deep + REM renormalized to 69.2/15.4/15.4 (or duration alone at 100 when phases are also
  * missing), again low-confidence. All renormalized shares are <b>derived</b> from the five base
- * weights, so overriding {@code app.telemetry.sleep-score.weights.*} recalibrates every branch at once.
+ * weights, so overriding {@code telemetry.sleep-score.weights} recalibrates every branch at once.
  */
 public record SleepScoreConfig(
     double durationWeight,

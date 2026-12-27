@@ -1,5 +1,6 @@
 package com.hyperbrain.core.application;
 
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,15 +25,15 @@ import java.util.UUID;
  * (Daniel, 2026-08-07), which is why the service takes an instant and this scheduler no longer
  * decides anything but when to fire.
  *
- * <p><b>Off by default, on purpose.</b> Unlike its sibling schedulers this bean does not exist
- * unless {@code app.core.overdue-sweep.enabled=true}: the sweep mutates real rows and pushes those
+ * <p><b>Off by default, on purpose.</b> This bean does not exist
+ * unless the {@code rules.overdue-sweep} feature is on: the sweep mutates real rows and pushes those
  * changes out to Apple and to Notion, so it ships inert and Daniel turns it on when he has looked at
  * what it would touch. The switch is its own — the sweep is a domain concern, not a planner one, and
  * it must be able to run while the planner is still dark (in fact it has to run <em>before</em> the
  * window model lands).
  */
 @Component
-@ConditionalOnProperty(prefix = "app.core.overdue-sweep", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "app.features.rules.overdue-sweep.enabled", havingValue = "true")
 public class OverdueSweepScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(OverdueSweepScheduler.class);
@@ -44,17 +45,17 @@ public class OverdueSweepScheduler {
     public OverdueSweepScheduler(
         OverdueSweepService sweepService,
         @Value("${app.sync.default-user-id}") UUID defaultUserId,
-        @Value("${app.core.overdue-sweep.zone:America/Bogota}") String zoneId
+        FeaturesProperties features
     ) {
         this.sweepService = sweepService;
         this.defaultUserId = defaultUserId;
-        this.zone = ZoneId.of(zoneId);
+        this.zone = features.rules().overdueSweep().zone();
         log.info("Overdue sweep enabled; reference day resolved in {}", this.zone);
     }
 
     @Scheduled(
-        cron = "${app.core.overdue-sweep.cron:0 0 3 * * *}",
-        zone = "${app.core.overdue-sweep.zone:America/Bogota}")
+        cron = "${app.features.rules.overdue-sweep.cron}",
+        zone = "${app.features.rules.overdue-sweep.zone}")
     public void sweepPreviousDay() {
         sweepService.sweep(defaultUserId, OffsetDateTime.now(zone), zone);
     }

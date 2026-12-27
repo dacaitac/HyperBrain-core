@@ -29,7 +29,12 @@ import static org.awaitility.Awaitility.await;
  * you deleted the block, you did not ask to lose the time you had set aside for what was in it.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.sync.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false"
+})
 @DisplayName("CALENDAR_EVENT DELETE → planner block removal, members released (#13, ADR-040 D10)")
 class CalendarEventBlockDeletionIT {
 

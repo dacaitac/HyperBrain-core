@@ -16,47 +16,52 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
-# Outbox scheduling is off so tests drive drainBatch()/purgeExpired() deterministically.
-# The inbound SQS consumer is off by default so only the tests that need it (SqsConsumerIT,
-# via @TestPropertySource) run a listener — otherwise competing listeners from cached contexts
-# would steal messages from the shared sync-events.fifo queue.
 app:
-  sync:
-    consumer:
-      enabled: false
-    results-consumer:
-      enabled: false
-  user-commands:
-    # Off by default for the same competing-listener reason; UserCommandConsumerIT switches it on
-    # via @TestPropertySource so exactly one context polls user-commands.fifo.
-    consumer:
-      enabled: false
-  outbox:
+  runtime:
+    # Tests run each scheduled job by hand.
     scheduling-enabled: false
-    # OutboxListenConnection is off so OutboxWorkerIT can drive drainBatch() manually without
-    # async interference from the background listener thread.
-    notify-listen-enabled: false
-  timeblock:
-    # Tests drive expireDueBlocks() deterministically (TimeBlockExpiryIT).
-    scheduling-enabled: false
-  telemetry:
-    # Off by default for the same competing-listener reason; TelemetryConsumerIT switches it on via
-    # @TestPropertySource so exactly one context polls telemetry-events.
-    consumer:
-      enabled: false
-    rollup:
-      # Tests drive rollup() deterministically (DailyAdherenceRollupServiceIT); scheduler off.
-      scheduling-enabled: false
-    retention:
-      # Tests drive purgeExpired() deterministically (TelemetryConsumerIT); scheduler off.
-      scheduling-enabled: false
-  prioritizer:
-    # Tests drive reflectDailyReprioritization() deterministically (PriorityReflectionIT).
-    scheduling-enabled: false
-  planner:
-    delivery:
-      # Tests drive dispatchIfDue() deterministically (MorningAgendaDispatchIT); scheduler off.
-      lead-offset-minutes:        10
-      hysteresis-margin-minutes:  15
-      trigger-tolerance-minutes:  5
-      scheduling-enabled: false
+    # Cached contexts share the queues, and a listener from another one would steal the messages. A test
+    # that needs its listener turns this on AND turns off the features whose listeners it does not use.
+    listeners-enabled: false
+
+  # On top of features.yml, which ships with everything but the sync off: what most tests exercise.
+  features:
+    sync:
+      apple-scope:
+        # Contexts share the queues, so all of them must agree on the scope: a message taken by another
+        # class's listener would otherwise be discarded as out of scope.
+        reminder-lists: [ "Reminders", "HyperBrain", "Compras", "Trabajo", "Finance", "List A", "List", "X" ]
+        calendars: [ "HyperBrain", "Trabajo", "DanielC", "Work", "Personal", "Health" ]
+      # Off so that no test can reach the real Notion; those with a stubbed API turn them on.
+      notion-inbound:
+        enabled: false
+      notion-outbound:
+        enabled: false
+      outbox-relay:
+        # The background drain would race with the tests that call drainBatch().
+        listen-enabled: false
+      apple-create-unlinked:
+        enabled: true
+    rules:
+      end-time-invariant:
+        enabled: true
+      completion-reactivation:
+        enabled: true
+      completion-outcome:
+        enabled: true
+      progress-recalculation:
+        enabled: true
+      recurrence-clone:
+        enabled: true
+      containment:
+        enabled: true
+      block-closure-release:
+        enabled: true
+    prioritizer:
+      on-ingestion:
+        enabled: true
+    planner:
+      morning-dispatch:
+        enabled: true
+      empty-agenda-notice:
+        enabled: true

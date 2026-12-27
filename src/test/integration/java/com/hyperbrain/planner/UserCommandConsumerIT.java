@@ -39,7 +39,17 @@ import static org.awaitility.Awaitility.await;
  * replan staleness guard is deterministic regardless of when the suite runs.
  */
 @IntegrationTest
-@TestPropertySource(properties = "app.user-commands.consumer.enabled=true")
+@TestPropertySource(properties = {
+    "app.runtime.listeners-enabled=true",
+    "app.features.sync.apple-inbound.enabled=false",
+    "app.features.sync.apple-outbound.enabled=false",
+    "app.features.sync.apple-create-unlinked.enabled=false",
+    "app.features.planner.empty-agenda-notice.enabled=false",
+    "app.features.planner.replan.enabled=true",
+    "app.features.telemetry.device-sleep.enabled=true",
+    "app.features.telemetry.manual-sleep-score.enabled=true",
+    "app.features.telemetry.nap-recording.enabled=true"
+})
 @DisplayName("UserCommandConsumer — user-commands.fifo pipeline (HU-01b slice 2)")
 class UserCommandConsumerIT {
 

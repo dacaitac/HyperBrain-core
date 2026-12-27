@@ -5,6 +5,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.messaging.SyncedEntityType;
 import com.hyperbrain.shared.outbox.OutboxEvent;
+import com.hyperbrain.support.TestFeatures;
+import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CommandType;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
 import com.hyperbrain.sync.domain.model.Operation;
@@ -17,15 +19,18 @@ import com.hyperbrain.sync.domain.port.out.SyncMappingRepository;
 import com.hyperbrain.sync.domain.port.out.WriteCommandLogRepository;
 import com.hyperbrain.sync.domain.port.out.WriteCommandPublisher;
 import com.hyperbrain.sync.domain.model.CalendarEventPayload;
-import com.hyperbrain.sync.infrastructure.AppleCalendarProperties;
 import com.hyperbrain.sync.infrastructure.WriteCommandWireMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,10 +52,25 @@ class AppleEventPropagatorTest {
     private static final UUID LOCAL_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final OffsetDateTime START = OffsetDateTime.of(2026, 7, 6, 9, 0, 0, 0, ZoneOffset.UTC);
 
+    private static final String DELETE_ON_COMPLETION = "sync.apple-outbound.on-completion=delete";
+
+    /** Everything the fixtures live in is in scope; the tests about the scope narrow it. */
+    private static final AppleRouting ROUTING = new AppleRouting(
+        List.of("Reminders", "HyperBrain", "Compras"),
+        List.of("HyperBrain", "Trabajo", "DanielC"),
+        "Reminders", "Compras", Map.of(
+            "ACTIVITY", "HyperBrain", "LEARNING_SESSION", "HyperBrain",
+            "TIME_BLOCK", "Trabajo", "AGENDA", "DanielC"));
+
+    private static final AppleRouting ONLY_REMINDERS = new AppleRouting(
+        List.of("Reminders"), List.of(), ROUTING.defaultReminderList(), ROUTING.shoppingList(),
+        ROUTING.calendarNames());
+
     private CoreExecutableRepository executableRepo;
     private SyncMappingRepository syncMappingRepo;
     private WriteCommandLogRepository commandLogRepo;
     private WriteCommandPublisher commandPublisher;
+    private WriteCommandWireMapper wireMapper;
     private AppleEventPropagator service;
 
     @BeforeEach
@@ -58,15 +79,14 @@ class AppleEventPropagatorTest {
         syncMappingRepo = mock(SyncMappingRepository.class);
         commandLogRepo = mock(WriteCommandLogRepository.class);
         commandPublisher = mock(WriteCommandPublisher.class);
-        WriteCommandWireMapper wireMapper =
+        wireMapper =
             new WriteCommandWireMapper(new ObjectMapper().registerModule(new JavaTimeModule()));
-        AppleCalendarProperties calendarProperties = new AppleCalendarProperties();
-        calendarProperties.setCalendarNames(java.util.Map.of(
-            "ACTIVITY", "HyperBrain", "LEARNING_SESSION", "HyperBrain",
-            "TIME_BLOCK", "Trabajo", "AGENDA", "DanielC"));
-        service = new AppleEventPropagator(
-            executableRepo, syncMappingRepo, commandLogRepo, commandPublisher, wireMapper,
-            calendarProperties);
+        service = newService(ROUTING, "sync.apple-create-unlinked.enabled=true");
+    }
+
+    private AppleEventPropagator newService(AppleRouting routing, String... settings) {
+        return new AppleEventPropagator(executableRepo, syncMappingRepo, commandLogRepo, commandPublisher,
+            wireMapper, routing, TestFeatures.with(settings));
     }
 
     @Test
@@ -122,7 +142,7 @@ class AppleEventPropagatorTest {
     @Test
     @DisplayName("UPDATE: mapped TODO executable emits UPDATED against the EventKit id (CA-2, CA-6)")
     void mapped_executable_emits_updated() {
-        // Given — status=TODO; only DONE triggers the delete path
+        // Given
         when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(task("TODO")));
         when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
             .thenReturn(Optional.of(mapping("EK-1")));
@@ -140,8 +160,9 @@ class AppleEventPropagatorTest {
     }
 
     @Test
-    @DisplayName("DONE mapped: emits DELETE so Apple removes the completed item (PG is authoritative)")
+    @DisplayName("on-completion=delete, DONE mapped: emits DELETE so Apple removes the completed item")
     void done_task_with_mapping_emits_delete() {
+        service = newService(ROUTING, DELETE_ON_COMPLETION);
         // Given — DONE with an existing Apple mapping: the reminder must be removed from Apple.
         // This covers ExecutableUpdatedEvent (Notion/SYSTEM origin) and TaskCompletedEvent alike.
         when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(task("DONE")));
@@ -286,8 +307,9 @@ class AppleEventPropagatorTest {
     }
 
     @Test
-    @DisplayName("an ordinary ACTIVITY the user completes still has its event deleted (the exemption did not widen)")
+    @DisplayName("on-completion=delete: an ordinary ACTIVITY the user completes has its event deleted")
     void user_completed_activity_still_deletes_its_event() {
+        service = newService(ROUTING, DELETE_ON_COMPLETION);
         // Given an ACTIVITY that was planned and later marked done — no planner origin on it, which
         // is what separates it from an episode the system observed
         when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(executable("ACTIVITY", "DONE")));
@@ -297,8 +319,7 @@ class AppleEventPropagatorTest {
         // When
         service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
 
-        // Then the delete-on-DONE behaviour is untouched: whether a normally completed ACTIVITY
-        // should keep its calendar event is a wider decision, and it is Daniel's to make
+        // Then only time records are exempt from the deletion
         ArgumentCaptor<WriteCommand> captor = ArgumentCaptor.forClass(WriteCommand.class);
         verify(commandPublisher).publish(captor.capture(), eq("EK-activity-1"));
         assertThat(captor.getValue().operation()).isEqualTo(Operation.DELETED);
@@ -330,8 +351,9 @@ class AppleEventPropagatorTest {
     }
 
     @Test
-    @DisplayName("TaskCompletedEvent on a mapped DONE HABIT emits DELETE (habit clone scenario)")
+    @DisplayName("on-completion=delete: TaskCompletedEvent on a mapped DONE row emits DELETE")
     void task_completed_event_emits_delete() {
+        service = newService(ROUTING, DELETE_ON_COMPLETION);
         // Given — DONE via TaskCompletedEvent (e.g. HABIT marked done in Notion)
         when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(task("DONE")));
         when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
@@ -375,7 +397,7 @@ class AppleEventPropagatorTest {
 
         // Distinct deterministic command ids, both logged pending
         assertThat(deleteCaptor.getValue().commandId()).isNotEqualTo(createCaptor.getValue().commandId());
-        verify(commandLogRepo, org.mockito.Mockito.times(2)).upsertPending(any());
+        verify(commandLogRepo, times(2)).upsertPending(any());
     }
 
     @Test
@@ -395,7 +417,7 @@ class AppleEventPropagatorTest {
         ArgumentCaptor<WriteCommand> captor = ArgumentCaptor.forClass(WriteCommand.class);
         verify(commandPublisher).publish(captor.capture(), eq("EK-1"));
         assertThat(captor.getValue().operation()).isEqualTo(Operation.UPDATED);
-        verify(commandLogRepo, org.mockito.Mockito.times(1)).upsertPending(any());
+        verify(commandLogRepo, times(1)).upsertPending(any());
     }
 
     @Test
@@ -421,7 +443,7 @@ class AppleEventPropagatorTest {
         assertThat(command.operation()).isEqualTo(Operation.UPDATED);
         assertThat(command.commandType()).isEqualTo(CommandType.REMINDER);
         assertThat(((ReminderPayload) command.payload()).listName()).isEqualTo("Compras");
-        verify(commandLogRepo, org.mockito.Mockito.times(1)).upsertPending(any());
+        verify(commandLogRepo, times(1)).upsertPending(any());
     }
 
     @Test
@@ -495,7 +517,7 @@ class AppleEventPropagatorTest {
 
         // Then the same command id is re-published (SQS + SentinelAPI dedup absorb it)
         ArgumentCaptor<WriteCommand> retried = ArgumentCaptor.forClass(WriteCommand.class);
-        verify(commandPublisher, org.mockito.Mockito.times(2)).publish(retried.capture(), eq(LOCAL_ID.toString()));
+        verify(commandPublisher, times(2)).publish(retried.capture(), eq(LOCAL_ID.toString()));
         assertThat(retried.getValue().commandId()).isEqualTo(commandId);
     }
 
@@ -546,6 +568,137 @@ class AppleEventPropagatorTest {
         // Then
         verify(commandPublisher, never()).publish(any(), anyString());
         verifyNoInteractions(commandLogRepo);
+    }
+
+    @ParameterizedTest(name = "{0} emits {1} with completed={2}")
+    @CsvSource({"DONE, UPDATED, true", "FAILED, UPDATED, true", "TODO, UPDATED, false"})
+    @DisplayName("by default completing a mapped row checks its reminder off and keeps it")
+    void completing_marks_the_reminder_completed(String status, Operation operation, boolean completed) {
+        // Given
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(task(status)));
+        when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
+            .thenReturn(Optional.of(mapping("EK-1")));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
+
+        // Then
+        WriteCommand command = publishedTo("EK-1");
+        assertThat(command.operation()).isEqualTo(operation);
+        assertThat(command.entityId()).isEqualTo("EK-1");
+        assertThat(((ReminderPayload) command.payload()).completed()).isEqualTo(completed);
+    }
+
+    @Test
+    @DisplayName("by default completing a mapped calendar row keeps its event")
+    void completing_keeps_the_calendar_event() {
+        // Given
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(executable("ACTIVITY", "DONE")));
+        when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
+            .thenReturn(Optional.of(mapping("EK-1")));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
+
+        // Then
+        assertThat(publishedTo("EK-1").operation()).isEqualTo(Operation.UPDATED);
+    }
+
+    @ParameterizedTest(name = "apple-create-unlinked={0}, {1}: created={2}")
+    @CsvSource({
+        "true,  ExecutableUpdatedEvent, true",
+        "false, ExecutableUpdatedEvent, false",
+        "true,  ExecutableCreatedEvent, true",
+        "false, ExecutableCreatedEvent, true"})
+    @DisplayName("an update of a row never linked to Apple creates it only with apple-create-unlinked on")
+    void unlinked_rows_are_created_only_when_allowed(boolean enabled, String eventType, boolean created) {
+        // Given
+        service = newService(ROUTING, "sync.apple-create-unlinked.enabled=" + enabled);
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(task("TODO")));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", eventType, "SYSTEM"));
+
+        // Then
+        verify(commandPublisher, times(created ? 1 : 0)).publish(any(), eq(LOCAL_ID.toString()));
+    }
+
+    @ParameterizedTest(name = "{0} read from \"{1}\" is written: {2}")
+    @CsvSource({
+        "TASK,       Reminders,  true",
+        "TASK,       '',         true",
+        "TASK,       Compras,    false",
+        "TASK,       HyperBrain, false",
+        "BUYING,     Reminders,  false",
+        "ACTIVITY,   HyperBrain, false",
+        "AGENDA,     DanielC,    false",
+        "TIME_BLOCK, '',         false"})
+    @DisplayName("only the lists and calendars in scope are written to")
+    void only_the_scope_is_written_to(String type, String sourceCalendar, boolean written) {
+        // Given
+        service = newService(ONLY_REMINDERS);
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(
+            new CoreExecutable(LOCAL_ID, USER_ID, "Buy groceries", null, type, "TODO", START, null,
+                sourceCalendar, false, null)));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableCreatedEvent", "NOTION"));
+
+        // Then
+        if (written) {
+            assertThat(((ReminderPayload) publishedTo(LOCAL_ID.toString()).payload()).listName())
+                .isEqualTo("Reminders");
+        } else {
+            verifyNoInteractions(commandPublisher, commandLogRepo);
+        }
+    }
+
+    @ParameterizedTest(name = "{0} is deleted: {1}")
+    @CsvSource(delimiter = '|', value = {
+        "{\"type\":\"TASK\"}|true",
+        "{\"type\":\"TASK\",\"source_calendar\":\"Reminders\"}|true",
+        "{\"type\":\"TASK\",\"source_calendar\":\"Compras\"}|false",
+        "{\"type\":\"BUYING\"}|false",
+        "{\"type\":\"ACTIVITY\"}|false",
+        "{}|true"})
+    @DisplayName("a deleted row removes its Apple item unless it is known to be out of scope")
+    void deletes_stay_inside_the_scope(String payload, boolean deleted) {
+        // Given
+        service = newService(ONLY_REMINDERS);
+        when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
+            .thenReturn(Optional.of(mapping("EK-1")));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableDeletedEvent", "NOTION", payload));
+
+        // Then
+        verify(commandPublisher, times(deleted ? 1 : 0)).publish(any(), eq("EK-1"));
+    }
+
+    @Test
+    @DisplayName("a row that stops being a calendar event is left alone while calendars are out of scope")
+    void kind_transition_from_an_out_of_scope_kind_does_nothing() {
+        // Given
+        service = newService(ONLY_REMINDERS);
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(
+            new CoreExecutable(LOCAL_ID, USER_ID, "Buy groceries", null, "TASK", "TODO", START, null,
+                null, false, null)));
+        when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
+            .thenReturn(Optional.of(mapping("EK-1")));
+        when(commandLogRepo.findLastWrittenCommandTypeByLocalId(LOCAL_ID))
+            .thenReturn(Optional.of(CommandType.CALENDAR_EVENT));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
+
+        // Then
+        verifyNoInteractions(commandPublisher);
+    }
+
+    private WriteCommand publishedTo(String groupKey) {
+        ArgumentCaptor<WriteCommand> captor = ArgumentCaptor.forClass(WriteCommand.class);
+        verify(commandPublisher).publish(captor.capture(), eq(groupKey));
+        return captor.getValue();
     }
 
     private static OutboxEvent event(String aggregateType, String eventType, String sourceSystem) {

@@ -2,6 +2,8 @@ package com.hyperbrain.core.application.rule;
 
 import com.hyperbrain.core.domain.model.CompletionState;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import org.slf4j.Logger;
@@ -35,7 +37,7 @@ import java.time.OffsetDateTime;
  * the rules run) — a row born closed carries no observable transition.
  */
 @Component
-public class CompletionOutcomeRule implements DomainRule {
+public class CompletionOutcomeRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(CompletionOutcomeRule.class);
 
@@ -43,13 +45,14 @@ public class CompletionOutcomeRule implements DomainRule {
 
     private final ExecutableStateRepository stateRepo;
 
-    public CompletionOutcomeRule(ExecutableStateRepository stateRepo) {
+    public CompletionOutcomeRule(ExecutableStateRepository stateRepo, FeatureFlags features) {
+        super(Feature.COMPLETION_OUTCOME, features);
         this.stateRepo = stateRepo;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.systemGenerated() || TIME_BLOCK.equals(merged.type())
             || !becameClosed(previous, merged)) {
             return merged;

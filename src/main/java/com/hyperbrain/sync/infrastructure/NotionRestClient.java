@@ -2,12 +2,14 @@ package com.hyperbrain.sync.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hyperbrain.shared.features.ConditionalOnAnyFeature;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.sync.domain.NotionApiException;
 import com.hyperbrain.sync.domain.NotionPageNotFoundException;
 import com.hyperbrain.sync.domain.port.out.NotionPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
@@ -33,23 +35,28 @@ import java.util.Map;
  * {@link NotionPageNotFoundException} immediately; other {@code 4xx} are programming or
  * schema errors and fail fast. Exhausted retries raise {@link NotionApiException}.
  *
+ * <p>Reads serve both directions of the sync, so the client exists while either is on. Writes are
+ * refused here when the outbound direction is off, whoever asks for them.
+ *
  * <p>Thread-safety: the throttle gate is synchronized; the outbox drain is effectively
  * single-threaded so contention is negligible.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.sync.notion", name = "enabled", havingValue = "true")
+@ConditionalOnAnyFeature({Feature.NOTION_INBOUND, Feature.NOTION_OUTBOUND})
 class NotionRestClient implements NotionPort {
 
     private static final Logger log = LoggerFactory.getLogger(NotionRestClient.class);
 
     private final NotionSyncProperties properties;
+    private final FeatureFlags features;
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
     private final Object throttleLock = new Object();
     private long nextRequestAtMs;
 
-    NotionRestClient(NotionSyncProperties properties, ObjectMapper objectMapper) {
+    NotionRestClient(NotionSyncProperties properties, FeatureFlags features, ObjectMapper objectMapper) {
         this.properties = properties;
+        this.features = features;
         this.objectMapper = objectMapper;
         // JdkClientHttpRequestFactory: the JDK HttpClient supports PATCH, which the default
         // HttpURLConnection-based factory does not.
@@ -75,17 +82,20 @@ class NotionRestClient implements NotionPort {
         Map<String, Object> body = Map.of(
             "parent", Map.of("type", "data_source_id", "data_source_id", dataSourceId),
             "properties", properties);
+        requireWritesEnabled();
         String response = exchange(HttpMethod.POST, "/v1/pages", body);
         return extractPageId(response);
     }
 
     @Override
     public void updatePage(String pageId, Map<String, Object> properties) {
+        requireWritesEnabled();
         exchange(HttpMethod.PATCH, "/v1/pages/" + pageId, Map.of("properties", properties));
     }
 
     @Override
     public void archivePage(String pageId) {
+        requireWritesEnabled();
         exchange(HttpMethod.PATCH, "/v1/pages/" + pageId, Map.of("archived", true));
     }
 
@@ -114,6 +124,12 @@ class NotionRestClient implements NotionPort {
                 : null;
         } while (cursor != null);
         return pages;
+    }
+
+    private void requireWritesEnabled() {
+        if (!features.isEnabled(Feature.NOTION_OUTBOUND)) {
+            throw new NotionApiException("Notion writes are disabled (sync.notion-outbound is off)");
+        }
     }
 
     private String exchange(HttpMethod method, String path, Map<String, Object> body) {

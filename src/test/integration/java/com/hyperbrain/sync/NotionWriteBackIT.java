@@ -55,7 +55,9 @@ class NotionWriteBackIT {
     @DynamicPropertySource
     static void notionProperties(DynamicPropertyRegistry registry) {
         NOTION.start();
-        registry.add("app.sync.notion.enabled", () -> "true");
+        registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
+        registry.add("app.features.sync.notion-recreate-missing.enabled", () -> "true");
         registry.add("app.sync.notion.base-url", NOTION::baseUrl);
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.tasks-data-source-id", () -> TASKS_DS);
@@ -126,7 +128,7 @@ class NotionWriteBackIT {
         assertThat(props.path("Type").path("select").path("name").asText()).isEqualTo("Task");
         assertThat(props.path("Priority Score").path("number").asDouble()).isEqualTo(0.8);
         assertThat(props.path("Urgence").path("number").asDouble()).isEqualTo(0.6);
-        assertThat(props.path("Effort").path("number").asDouble()).isEqualTo(2.5);
+        assertThat(props.has("Effort")).isFalse(); // minutes, owned by Notion
         assertThat(props.path("Energy").path("select").path("name").asText()).isEqualTo("Intense");
         assertThat(props.path("Mental Load").path("select").path("name").asText()).isEqualTo("Routine");
         assertThat(props.path("Impact").path("select").path("name").asText()).isEqualTo("High");

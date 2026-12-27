@@ -3,14 +3,11 @@ package com.hyperbrain.sync.infrastructure;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Tunables for the Notion write-back (HU-10). Bound from the {@code app.sync.notion.*}
+ * Connection to the Notion API, shared by both directions of the sync. Bound from the {@code app.sync.notion.*}
  * namespace; the token and database ids are provisioned via SOPS in HyperBrain-Infra (CA-12).
  */
 @ConfigurationProperties(prefix = "app.sync.notion")
 public class NotionSyncProperties {
-
-    /** Master switch; when false no Notion bean is registered and the drain skips Notion. */
-    private boolean enabled = false;
 
     /** Notion API root; overridden in integration tests to point at the WireMock stub. */
     private String baseUrl = "https://api.notion.com";
@@ -57,14 +54,6 @@ public class NotionSyncProperties {
 
     /** HTTP read timeout, ms. */
     private long readTimeoutMs = 15000;
-
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
 
     public String getBaseUrl() {
         return baseUrl;

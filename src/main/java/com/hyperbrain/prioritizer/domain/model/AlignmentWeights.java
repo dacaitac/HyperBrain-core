@@ -93,6 +93,8 @@ public record AlignmentWeights(
         bands.put(CycleType.PROJECT, 0.3);
         bands.put(CycleType.PHASE, 0.3);
         bands.put(CycleType.ROUTINE, 0.15);
+        bands.put(CycleType.AREA, 0.0);
+        bands.put(CycleType.VISION, 0.0);
         return bands;
     }
 

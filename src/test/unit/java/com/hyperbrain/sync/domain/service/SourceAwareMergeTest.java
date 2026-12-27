@@ -115,6 +115,18 @@ class SourceAwareMergeTest {
         }
 
         @Test
+        @DisplayName("a reminder still due at the row's start keeps the end it cannot express")
+        void untouched_due_date_keeps_end_time() {
+            ExecutableSnapshot current = snapshot().id(ID).startTime(DUE).endTime(DUE.plusHours(1)).build();
+
+            ExecutableSnapshot merged = SourceAwareMerge.mergeReminder(current, ID, USER_ID,
+                reminder("t", null, DUE, false, "L"));
+
+            assertThat(merged.startTime()).isEqualTo(DUE);
+            assertThat(merged.endTime()).isEqualTo(DUE.plusHours(1));
+        }
+
+        @Test
         @DisplayName("clearing the due date in Apple clears startTime")
         void cleared_due_date_clears_start_time() {
             ExecutableSnapshot current = snapshot().id(ID).endTime(DUE).build();
@@ -280,7 +292,7 @@ class SourceAwareMergeTest {
         }
 
         @Test
-        @DisplayName("score authority (#66a): inbound priority/urgency are ignored (SYSTEM-owned); effort keeps Notion authority")
+        @DisplayName("score authority (#66a): inbound priority/urgency are ignored (SYSTEM-owned); Notion Effort is not a score")
         void score_authority_pins_priority_and_urgency() {
             // The domain owns the computed scores; the user typed different values into Notion.
             ExecutableSnapshot current = snapshot().id(ID)
@@ -289,10 +301,10 @@ class SourceAwareMergeTest {
             ExecutableSnapshot merged = SourceAwareMerge.mergeNotionTask(current,
                 pageWithScores("t", 0.1, 1.0, 5.0), ID, USER_ID, null, null, null);
 
-            // priority/urgency are pinned to the current domain value; effort takes the Notion value
+            // computed scores are pinned; Notion Effort is minutes and never becomes effort_score
             assertThat(merged.priorityScore()).isEqualTo(0.7);
             assertThat(merged.urgencyScore()).isEqualTo(4.0);
-            assertThat(merged.effortScore()).isEqualTo(5.0);
+            assertThat(merged.effortScore()).isEqualTo(2.0);
         }
 
         @Test

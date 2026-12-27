@@ -1,12 +1,16 @@
 package com.hyperbrain.prioritizer.application;
 
 import com.hyperbrain.prioritizer.domain.model.PriorityScore;
+import com.hyperbrain.shared.features.Feature;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 import java.util.UUID;
@@ -15,7 +19,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("OnIngestionPriorityReflector (#66a central post-upsert reflection)")
@@ -31,7 +37,7 @@ class OnIngestionPriorityReflectorTest {
     void setUp() {
         prioritizerService = mock(PrioritizerService.class);
         outboxRepo = mock(OutboxRepository.class);
-        reflector = new OnIngestionPriorityReflector(prioritizerService, outboxRepo);
+        reflector = new OnIngestionPriorityReflector(prioritizerService, outboxRepo, TestFeatures.ALL_ON);
     }
 
     @Test
@@ -124,5 +130,22 @@ class OnIngestionPriorityReflectorTest {
 
         assertThat(staged).isFalse();
         verify(outboxRepo, never()).append(any());
+    }
+
+    @ParameterizedTest(name = "{0}, completion out of sync: {1} → staged: {2}")
+    @CsvSource({"NOTION, true, true", "NOTION, false, false", "APPLE, true, false", "SYSTEM, true, false"})
+    @DisplayName("prioritizer.on-ingestion off: nothing is scored, but Notion still gets its completion back")
+    void without_the_feature_only_the_completion_is_reasserted(ExternalSystem origin, boolean outOfSync,
+                                                               boolean staged) {
+        reflector = new OnIngestionPriorityReflector(prioritizerService, outboxRepo,
+            feature -> feature != Feature.PRIORITY_ON_INGESTION);
+
+        assertThat(reflector.reflect(EXECUTABLE, origin, outOfSync)).isEqualTo(staged);
+
+        verifyNoInteractions(prioritizerService);
+        ArgumentCaptor<OutboxEvent> outbox = ArgumentCaptor.forClass(OutboxEvent.class);
+        verify(outboxRepo, times(staged ? 1 : 0)).append(outbox.capture());
+        assertThat(outbox.getAllValues())
+            .allSatisfy(event -> assertThat(event.payload()).contains("CANONICAL_STATE"));
     }
 }

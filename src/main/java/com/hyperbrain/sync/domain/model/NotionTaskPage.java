@@ -56,6 +56,26 @@ public record NotionTaskPage(
     String energyName,
     String mentalLoadName,
     String cycleRelationId,
-    String parentRelationId
+    String parentRelationId,
+    Boolean blocked,
+    Boolean keep,
+    String finishedOn,
+    String ticketRef
 ) {
+
+    /**
+     * A page carrying none of the tracking properties. For those four a null means the property is
+     * absent from the payload (keep what is stored) and an empty string means it is empty (clear).
+     */
+    public NotionTaskPage(String pageId, OffsetDateTime lastEditedTime, boolean archived, String name,
+                          String description, String statusName, Boolean complete, String typeName,
+                          String dateStart, String dateEnd, Double priorityScore, Double urgencyScore,
+                          Double effortScore, Boolean important, Double frequency, String impactName,
+                          String energyName, String mentalLoadName, String cycleRelationId,
+                          String parentRelationId) {
+        this(pageId, lastEditedTime, archived, name, description, statusName, complete, typeName,
+            dateStart, dateEnd, priorityScore, urgencyScore, effortScore, important, frequency,
+            impactName, energyName, mentalLoadName, cycleRelationId, parentRelationId,
+            null, null, null, null);
+    }
 }

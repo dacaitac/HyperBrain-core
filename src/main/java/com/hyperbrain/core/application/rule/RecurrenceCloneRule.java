@@ -4,6 +4,8 @@ import com.hyperbrain.core.application.event.ExecutableOutboxEvents;
 import com.hyperbrain.core.domain.model.BlockWindow;
 import com.hyperbrain.core.domain.model.CompletionState;
 import com.hyperbrain.core.domain.port.out.ExecutableStateRepository;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxRepository;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
@@ -60,7 +62,7 @@ import java.util.UUID;
  * with a {@code frequency} clones its next occurrence on closure, regardless of type.
  */
 @Component
-public class RecurrenceCloneRule implements DomainRule {
+public class RecurrenceCloneRule extends SwitchableRule {
 
     private static final Logger log = LoggerFactory.getLogger(RecurrenceCloneRule.class);
 
@@ -69,14 +71,17 @@ public class RecurrenceCloneRule implements DomainRule {
     private final ExecutableStateRepository stateRepo;
     private final OutboxRepository outboxRepo;
 
-    public RecurrenceCloneRule(ExecutableStateRepository stateRepo, OutboxRepository outboxRepo) {
+    public RecurrenceCloneRule(ExecutableStateRepository stateRepo,
+                               OutboxRepository outboxRepo,
+                               FeatureFlags features) {
+        super(Feature.RECURRENCE_CLONE, features);
         this.stateRepo = stateRepo;
         this.outboxRepo = outboxRepo;
     }
 
     @Override
-    public ExecutableSnapshot apply(ExecutableSnapshot previous, ExecutableSnapshot merged,
-                                    ExternalSystem origin) {
+    protected ExecutableSnapshot applyRule(ExecutableSnapshot previous, ExecutableSnapshot merged,
+                                           ExternalSystem origin) {
         if (merged.systemGenerated() || !hasFrequency(merged) || !becameClosed(previous, merged)) {
             return merged;
         }

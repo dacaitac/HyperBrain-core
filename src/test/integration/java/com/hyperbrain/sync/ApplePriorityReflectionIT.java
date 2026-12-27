@@ -75,8 +75,8 @@ class ApplePriorityReflectionIT {
             WHERE m.local_id = e.id AND m.external_system = 'APPLE' AND m.external_id = ?
             """, cycle, entityId);
 
-        // Re-ingesting an UPDATE (merge preserves cycle_id) must land the near cycle-deadline urgency.
-        ingestionService.ingest(calendarEvent(entityId, Operation.UPDATED, "Apple activity", start, end));
+        // An edit (merge preserves cycle_id) must land the near cycle-deadline urgency.
+        ingestionService.ingest(calendarEvent(entityId, Operation.UPDATED, "Edited activity", start, end));
 
         // The persisted urgency reflects the MERGED/persisted row (its cycle deadline), not the stale
         // pre-merge cycle-less state.

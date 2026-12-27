@@ -7,6 +7,7 @@ import com.hyperbrain.cognitive.domain.model.CoachVoice;
 import com.hyperbrain.cognitive.domain.model.ScoreboardView;
 import com.hyperbrain.cognitive.domain.port.out.LlmGateway;
 import com.hyperbrain.cognitive.domain.port.out.DailyAdherenceQuery;
+import com.hyperbrain.support.TestFeatures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("CoachVoiceService — lazy, cached, degradable coach voice (ADR-029 D3)")
@@ -36,7 +38,7 @@ class CoachVoiceServiceTest {
     private CoachVoiceService service(DailyAdherenceQuery query, LlmGateway gateway) {
         ObjectProvider<LlmGateway> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(gateway);
-        return new CoachVoiceService(query, promptBuilder, template, provider);
+        return new CoachVoiceService(query, promptBuilder, template, provider, TestFeatures.ALL_ON);
     }
 
     private static DailyAdherenceQuery queryReturning(Optional<CoachSignals> signals) {
@@ -68,6 +70,21 @@ class CoachVoiceServiceTest {
         assertThat(view.coachVoice()).isPresent();
         assertThat(view.coachVoice().get().source()).isEqualTo(CoachVoice.Source.LLM);
         assertThat(view.coachVoice().get().message()).isEqualTo("Vas bien.");
+    }
+
+    @Test
+    @DisplayName("coach-voice off: the templated line is used and the model is never called")
+    void template_is_used_when_the_feature_is_off() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<LlmGateway> provider = mock(ObjectProvider.class);
+        CoachVoiceService service = new CoachVoiceService(queryReturning(Optional.of(WIG_HIT)), promptBuilder,
+            template, provider, TestFeatures.shipped());
+
+        ScoreboardView view = service.renderScoreboard(USER);
+
+        assertThat(view.coachVoice()).isPresent();
+        assertThat(view.coachVoice().get().source()).isEqualTo(CoachVoice.Source.TEMPLATE);
+        verifyNoInteractions(provider);
     }
 
     @Test

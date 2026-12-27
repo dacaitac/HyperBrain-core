@@ -35,6 +35,9 @@ class OutboxWorkerIT {
     @Autowired
     private SqsTemplate sqsTemplate;
 
+    @Autowired
+    private OutboxPurgeService outboxPurgeService;
+
     @BeforeEach
     void cleanState() {
         jdbcTemplate.update("DELETE FROM outbox_events");
@@ -94,7 +97,7 @@ class OutboxWorkerIT {
             """, id, UUID.randomUUID().toString());
 
         // When
-        int purged = outboxWorker.purgeExpired();
+        int purged = outboxPurgeService.purgeExpired();
 
         // Then
         assertThat(purged).isEqualTo(1);

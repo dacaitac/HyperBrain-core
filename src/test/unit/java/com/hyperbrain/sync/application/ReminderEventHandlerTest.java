@@ -5,6 +5,9 @@ import com.hyperbrain.prioritizer.application.OnIngestionPriorityReflector;
 import com.hyperbrain.shared.messaging.ExternalSystem;
 import com.hyperbrain.shared.outbox.OutboxEvent;
 import com.hyperbrain.shared.outbox.OutboxRepository;
+import com.hyperbrain.support.TestFeatures;
+import com.hyperbrain.sync.domain.model.AppleRouting;
+import com.hyperbrain.sync.domain.model.CoreExecutable;
 import com.hyperbrain.sync.domain.model.EntityType;
 import com.hyperbrain.sync.domain.model.ExecutableSnapshot;
 import com.hyperbrain.sync.domain.model.Operation;
@@ -20,16 +23,23 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.hyperbrain.sync.support.ExecutableSnapshotBuilder.snapshot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.times;
 
 @DisplayName("ReminderEventHandler")
 class ReminderEventHandlerTest {
@@ -40,6 +50,9 @@ class ReminderEventHandlerTest {
     private OutboxRepository outboxRepo;
     private OnIngestionPriorityReflector priorityReflector;
     private ReminderEventHandler handler;
+
+    private static final AppleRouting ROUTING = new AppleRouting(
+        List.of("HyperBrain"), List.of(), "HyperBrain", "Compras", Map.of());
 
     private static final UUID USER_ID =
         UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -53,7 +66,7 @@ class ReminderEventHandlerTest {
         priorityReflector = mock(OnIngestionPriorityReflector.class);
         PayloadParser parser = new PayloadParser(new ObjectMapper().registerModule(new JavaTimeModule()));
         handler = new ReminderEventHandler(executableRepo, snapshotRepo, syncMappingRepo,
-            outboxRepo, new EndTimeInvariantRule()::apply, priorityReflector, parser, USER_ID);
+            outboxRepo, new EndTimeInvariantRule(TestFeatures.ALL_ON)::apply, priorityReflector, parser, ROUTING, USER_ID);
     }
 
     @Test
@@ -188,6 +201,53 @@ class ReminderEventHandlerTest {
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Operation.class, names = {"CREATED", "UPDATED"})
+    @DisplayName("a reminder of a list out of scope neither creates nor changes anything")
+    void out_of_scope_list_is_discarded(Operation operation) {
+        handler.handle(reminderEvent("EKReminder-7", operation,
+            reminderPayload(false).replace("HyperBrain", "Compras")));
+
+        verifyNoInteractions(executableRepo, snapshotRepo, syncMappingRepo, outboxRepo, priorityReflector);
+    }
+
+    @ParameterizedTest(name = "row from \"{0}\": deleted={1}")
+    @CsvSource({"HyperBrain, true", "Compras, false", "'', true"})
+    @DisplayName("a delete, which does not name its list, is judged by the list of the row")
+    void delete_is_judged_by_the_row(String sourceCalendar, boolean deleted) {
+        UUID localId = UUID.randomUUID();
+        when(syncMappingRepo.findByExternalSystemAndId("APPLE", "EKReminder-8"))
+            .thenReturn(Optional.of(syncMapping("EKReminder-8", localId, "any-checksum")));
+        when(executableRepo.findById(localId)).thenReturn(Optional.of(new CoreExecutable(
+            localId, USER_ID, "Buy groceries", null, "TASK", "TODO", null, null, sourceCalendar, false, null)));
+
+        handler.handle(reminderEvent("EKReminder-8", Operation.DELETED, null));
+
+        verify(executableRepo, times(deleted ? 1 : 0)).deleteById(localId);
+        verify(outboxRepo, times(deleted ? 1 : 0)).append(any(OutboxEvent.class));
+    }
+
+    @ParameterizedTest(name = "row {0} with list \"{1}\"")
+    @CsvSource({"DONE, HyperBrain", "FAILED, HyperBrain", "DONE, "})
+    @DisplayName("the echo of our own completion changes nothing: only the mapping is refreshed")
+    void completion_echo_changes_nothing(String status, String sourceCalendar) {
+        // Given a row we wrote as completed, whose stored checksum cannot recognize Apple's report
+        UUID localId = UUID.randomUUID();
+        OffsetDateTime due = OffsetDateTime.parse("2026-07-05T14:00:00Z");
+        when(syncMappingRepo.findByExternalSystemAndId("APPLE", "EKReminder-9"))
+            .thenReturn(Optional.of(syncMapping("EKReminder-9", localId, null)));
+        when(snapshotRepo.findExecutable(localId)).thenReturn(Optional.of(snapshot().id(localId)
+            .name("Buy groceries").description("").status(status).startTime(due)
+            .sourceCalendar(sourceCalendar).build()));
+
+        // When
+        handler.handle(reminderEvent("EKReminder-9", Operation.UPDATED, reminderPayload(true)));
+
+        // Then
+        verify(syncMappingRepo).update(any(SyncMapping.class));
+        verifyNoInteractions(executableRepo, outboxRepo, priorityReflector);
+    }
 
     private static SentinelEvent reminderEvent(String entityId, Operation op, String payload) {
         return new SentinelEvent(

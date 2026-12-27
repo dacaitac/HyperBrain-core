@@ -1,5 +1,6 @@
 package com.hyperbrain.sync.application;
 
+import com.hyperbrain.support.TestBeans;
 import com.hyperbrain.sync.domain.model.EntityType;
 import com.hyperbrain.sync.domain.model.Operation;
 import com.hyperbrain.sync.domain.model.SentinelEvent;
@@ -8,7 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -23,7 +23,7 @@ class EventRouterTest {
         // Given
         RecordingHandler reminder = new RecordingHandler(EntityType.REMINDER);
         RecordingHandler calendar = new RecordingHandler(EntityType.CALENDAR_EVENT);
-        EventRouter router = new EventRouter(List.of(reminder, calendar));
+        EventRouter router = new EventRouter(TestBeans.providerOf(IEventHandler.class, reminder, calendar));
         SentinelEvent event = eventOf(EntityType.REMINDER);
 
         // When
@@ -39,7 +39,7 @@ class EventRouterTest {
     void skips_when_no_handler_registered() {
         // Given
         RecordingHandler reminder = new RecordingHandler(EntityType.REMINDER);
-        EventRouter router = new EventRouter(List.of(reminder));
+        EventRouter router = new EventRouter(TestBeans.providerOf(IEventHandler.class, reminder));
         SentinelEvent unhandled = eventOf(EntityType.CALENDAR_EVENT);
 
         // When / Then

@@ -4,11 +4,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hyperbrain.planner.application.UserCommandService;
 import com.hyperbrain.planner.domain.model.UserCommand;
+import com.hyperbrain.shared.features.ConditionalOnAnyFeature;
+import com.hyperbrain.shared.features.Feature;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -25,14 +26,11 @@ import java.util.UUID;
  * Failures past validation (DB down, etc.) propagate, so the message is redelivered and
  * eventually redriven to the DLQ.
  *
- * <p>Gated by {@code app.user-commands.consumer.enabled}. Unlike the sync consumers the gate
- * defaults to <b>off</b> ({@code matchIfMissing = false} plus an off default in
- * {@code application.yml}): a listener container fails at startup when its queue is missing, and
- * {@code user-commands.fifo} stays unprovisioned until the Infra rollout. Integration tests keep
- * it off for the same competing-listener reason as {@code app.sync.consumer.enabled}.
+ * <p>Exists while any feature a command can carry is on; {@link UserCommandService} discards the
+ * commands of the ones that are off.
  */
 @Component
-@ConditionalOnProperty(name = "app.user-commands.consumer.enabled", havingValue = "true")
+@ConditionalOnAnyFeature({Feature.REPLAN, Feature.DEVICE_SLEEP, Feature.MANUAL_SLEEP_SCORE})
 public class UserCommandConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(UserCommandConsumer.class);

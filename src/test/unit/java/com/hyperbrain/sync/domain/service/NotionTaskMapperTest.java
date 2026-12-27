@@ -266,9 +266,9 @@ class NotionTaskMapperTest {
         }
 
         @Test
-        @DisplayName("effort_score → Effort")
-        void maps_effort_score() {
-            assertThat(map(fullSnapshot()).get("Effort")).isEqualTo(Map.of("number", 3.0));
+        @DisplayName("Effort is never written: Notion holds it in minutes and owns it")
+        void never_writes_effort() {
+            assertThat(map(fullSnapshot())).doesNotContainKey("Effort");
         }
 
         @Test
@@ -284,7 +284,6 @@ class NotionTaskMapperTest {
 
             assertThat(props.get("Priority Score")).isEqualTo(singletonMap("number", null));
             assertThat(props.get("Urgence")).isEqualTo(singletonMap("number", null));
-            assertThat(props.get("Effort")).isEqualTo(singletonMap("number", null));
             assertThat(props.get("Frequency")).isEqualTo(singletonMap("number", null));
         }
     }
@@ -456,7 +455,7 @@ class NotionTaskMapperTest {
             assertThat(props.keySet())
                 .doesNotContainAnyElementsOf(NotionSchema.READ_ONLY_PROPERTIES)
                 .containsOnly("Name", "Description", "Status", "Complete", "Type", "Date",
-                    "Priority Score", "Urgence", "Effort", "Important", "Frequency",
+                    "Priority Score", "Urgence", "Important", "Frequency",
                     "Impact", "Energy", "Mental Load", "Cycle", "Parent Task");
         }
 

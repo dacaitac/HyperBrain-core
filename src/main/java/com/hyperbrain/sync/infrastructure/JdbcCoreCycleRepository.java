@@ -44,6 +44,16 @@ class JdbcCoreCycleRepository implements CoreCycleRepository {
     }
 
     @Override
+    public void updateDetails(UUID cycleId, String description, String metric) {
+        jdbcTemplate.update("""
+            UPDATE core_cycle SET
+                description = CASE WHEN CAST(? AS text) IS NULL THEN description ELSE NULLIF(?, '') END,
+                metric      = CASE WHEN CAST(? AS text) IS NULL THEN metric ELSE NULLIF(?, '') END
+            WHERE id = ?
+            """, description, description, metric, metric, cycleId);
+    }
+
+    @Override
     public void deleteById(UUID id) {
         jdbcTemplate.update(DELETE_BY_ID_SQL, id);
     }

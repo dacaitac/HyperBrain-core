@@ -11,10 +11,12 @@ import com.hyperbrain.planner.domain.port.out.SleepDumpArchive;
 import com.hyperbrain.planner.domain.port.out.SleepRecordAssembler;
 import com.hyperbrain.planner.domain.port.out.SleepScoreStore;
 import com.hyperbrain.planner.domain.service.SleepSampleSessionParser;
+import com.hyperbrain.shared.features.Feature;
+import com.hyperbrain.shared.features.FeatureFlags;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import com.hyperbrain.shared.messaging.ProcessedMessageStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +43,7 @@ import java.util.UUID;
  * identity reconciliation keeps repeats convergent. Unlike the morning dispatch there is no trigger
  * minute or once-per-day guard: a manual button press always replans. <b>Staleness guard
  * (Daniel, 2026-07-11):</b> a replan whose {@code occurred_at} is older than
- * {@code app.user-commands.replan-staleness-hours} (default 2) against the injected {@link Clock}
+ * {@code planner.replan.staleness-hours} against the injected {@link Clock}
  * is discarded with a WARN — replanning from a long-gone instant (consumer backlog after downtime)
  * would plan against a stale "now". The command is still marked processed, so a redelivery of the
  * same stale command stays silent.
@@ -64,6 +66,9 @@ import java.util.UUID;
  * nights already scored can be recomputed if the reading of sleep changes again. Once the sleep is
  * recorded, the day's <b>naps</b> are turned into completed activities by {@link NapActivityRecorder}
  * — the same transaction, the same outbox.
+ *
+ * <p><b>Features.</b> The replan, its sleep enrichment, the naps and the manual score are switched
+ * separately. A command with nothing left to do is discarded with a WARN.
  */
 @Service
 public class UserCommandService {
@@ -83,7 +88,7 @@ public class UserCommandService {
     private final NapActivityRecorder napActivityRecorder;
     private final Clock clock;
     private final Duration replanStalenessBound;
-    private final boolean asyncMaterializationEnabled;
+    private final FeatureFlags features;
 
     public UserCommandService(
         ProcessedMessageStore processedMessageStore,
@@ -96,8 +101,7 @@ public class UserCommandService {
         SleepDumpArchive sleepDumpArchive,
         NapActivityRecorder napActivityRecorder,
         Clock clock,
-        @Value("${app.user-commands.replan-staleness-hours:2}") long replanStalenessHours,
-        @Value("${app.planner.materialization.async-enabled:false}") boolean asyncMaterializationEnabled
+        FeaturesProperties features
     ) {
         this.processedMessageStore = processedMessageStore;
         this.agendaGenerationService = agendaGenerationService;
@@ -109,19 +113,25 @@ public class UserCommandService {
         this.sleepDumpArchive = sleepDumpArchive;
         this.napActivityRecorder = napActivityRecorder;
         this.clock = clock;
-        this.replanStalenessBound = Duration.ofHours(replanStalenessHours);
-        this.asyncMaterializationEnabled = asyncMaterializationEnabled;
+        this.replanStalenessBound = Duration.ofHours(features.planner().replan().stalenessHours());
+        this.features = features;
     }
 
     /**
      * Processes one user command: deduplicates by {@code command_id}, then routes by type. A
-     * duplicate redelivery is logged and skipped without side effects.
+     * duplicate redelivery is logged and skipped without side effects, and so is a command whose
+     * features are off.
      *
      * @param userId  the acting user (single-user MVP: the default user); never null
      * @param command the validated command; never null
      */
     @Transactional
     public void handle(UUID userId, UserCommand command) {
+        if (!hasWorkToDo(command)) {
+            log.warn("User command {} ({}) discarded: its feature is disabled",
+                command.commandId(), command.type());
+            return;
+        }
         if (!processedMessageStore.markProcessed(
                 DEDUP_PREFIX + command.commandId(), command.type().name())) {
             log.warn("Duplicate user command {} ({}) ignored", command.commandId(), command.type());
@@ -133,9 +143,20 @@ public class UserCommandService {
         }
     }
 
+    private boolean hasWorkToDo(UserCommand command) {
+        return switch (command.type()) {
+            case REPLAN_AGENDA -> features.isEnabled(Feature.REPLAN) || carriesRecordableSleep(command);
+            case SLEEP_SCORE -> features.isEnabled(Feature.MANUAL_SLEEP_SCORE);
+        };
+    }
+
+    private boolean carriesRecordableSleep(UserCommand command) {
+        return command.sleepSession() != null && features.isEnabled(Feature.DEVICE_SLEEP);
+    }
+
     private void replanFromNow(UUID userId, UserCommand command) {
         boolean stale = isStaleReplan(command.occurredAt());
-        boolean hasSleep = command.sleepSession() != null;
+        boolean hasSleep = carriesRecordableSleep(command);
         // Fast path: a stale replan with no sleep enrichment neither loads state nor replans — the
         // command stays marked processed so a redelivery of the same stale command stays silent.
         if (stale && !hasSleep) {
@@ -147,11 +168,15 @@ public class UserCommandService {
         if (hasSleep) {
             recordDeviceSleep(userId, command, zone);
         }
+        if (!features.isEnabled(Feature.REPLAN)) {
+            log.warn("Replan command {} only recorded its sleep: replanning is disabled", command.commandId());
+            return;
+        }
         if (stale) {
             logStaleDiscard(command);
             return;
         }
-        if (asyncMaterializationEnabled) {
+        if (features.isEnabled(Feature.ASYNC_MATERIALIZATION)) {
             // Single-owner cut-over (HU-01c H2): hand the replan to ia-jobs. The enqueue commits in
             // this same dedup transaction, so a redelivery of the command neither re-emits nor
             // re-materializes, and any sleep write above is already durable before the job is read.
@@ -248,7 +273,7 @@ public class UserCommandService {
         sleepDumpArchive.markInterpreted(archivedDumpId);
         log.info("Device sleep of {} (score {}) from replan command {} recorded for user {}",
             night.sleepDay(), record.sleepScore(), commandId, userId);
-        if (night.sleepDay().equals(anchorDay)) {
+        if (features.isEnabled(Feature.NAP_RECORDING) && night.sleepDay().equals(anchorDay)) {
             napActivityRecorder.record(userId, night.sleep());
         }
     }

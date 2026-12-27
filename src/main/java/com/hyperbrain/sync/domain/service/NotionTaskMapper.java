@@ -31,7 +31,7 @@ import static java.util.Collections.singletonMap;
  *       when the whole range falls on local midnight; both null → {@code date: null})</li>
  *   <li>{@code type} → {@code Type} (select)</li>
  *   <li>{@code priority_score} → {@code Priority Score}, {@code urgency_score} → {@code Urgence},
- *       {@code effort_score} → {@code Effort}, {@code frequency} → {@code Frequency}
+ *       {@code frequency} → {@code Frequency}
  *       (numbers; null → {@code number: null})</li>
  *   <li>{@code is_important} → {@code Important} (checkbox)</li>
  *   <li>{@code impact}/{@code energy_drain}/{@code mental_load} (execution profile) →
@@ -72,6 +72,7 @@ public final class NotionTaskMapper {
         Map.entry("AGENDA", "Agenda"),
         Map.entry("LEARNING_SESSION", "Learning Session"),
         Map.entry("BUYING", "Buying"),
+        Map.entry("TICKET", "Ticket"),
         // ADR-039: TIME_BLOCK now lives in the Tasks DB as a Type option (its own Notion DB is gone).
         Map.entry("TIME_BLOCK", "Time Block"));
 
@@ -111,7 +112,6 @@ public final class NotionTaskMapper {
         props.put(NotionSchema.PROP_DATE, date != null ? date : singletonMap("date", null));
         putNumber(props, NotionSchema.PROP_PRIORITY_SCORE, snapshot.priorityScore());
         putNumber(props, NotionSchema.PROP_URGENCE, snapshot.urgencyScore());
-        putNumber(props, NotionSchema.PROP_EFFORT, snapshot.effortScore());
         props.put(NotionSchema.PROP_IMPORTANT, checkbox(Boolean.TRUE.equals(snapshot.isImportant())));
         putNumber(props, NotionSchema.PROP_FREQUENCY, snapshot.frequency());
         putScale(props, NotionSchema.PROP_IMPACT, snapshot.impact(), NotionSchema.IMPACT_OPTIONS);

@@ -4,12 +4,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Tunables for the inbound SQS listener containers. Bound from the
- * {@code app.sync.consumer.*} namespace.
+ * {@code app.sqs-listener.*} namespace.
  *
  * <p>These settings apply to every {@code @SqsListener} in the application via the
  * {@code defaultSqsListenerContainerFactory} bean defined in {@link SqsConfig}.
  */
-@ConfigurationProperties(prefix = "app.sync.consumer")
+@ConfigurationProperties(prefix = "app.sqs-listener")
 public class SqsConsumerProperties {
 
     /** SQS MaxNumberOfMessages per ReceiveMessage call. SQS hard cap is 10. */

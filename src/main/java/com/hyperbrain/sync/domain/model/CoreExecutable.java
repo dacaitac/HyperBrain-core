@@ -45,10 +45,10 @@ public record CoreExecutable(
     /**
      * Whether the external entity mirroring this executable is a <b>record of time that already
      * passed</b> rather than an open item on a list — and must therefore <b>survive</b> completion
-     * instead of being removed along with it.
+     * even when completing removes the entity ({@code sync.apple-outbound.on-completion: delete}).
      *
-     * <p>Completing an executable normally deletes its Apple counterpart, so the satellites do not
-     * accumulate checked-off reminders. Two shapes do not follow that rule, for the same reason:
+     * <p>That setting keeps the satellites free of checked-off reminders. Two shapes are exempt from
+     * it, for the same reason:
      * <ul>
      *   <li>a {@code TIME_BLOCK} (ADR-039): its EKEvent is the time accounting of the block, and
      *       settling the block is precisely when that accounting becomes final;
@@ -57,7 +57,7 @@ public record CoreExecutable(
      *       deleting on completion would delete it at birth and it would never reach the calendar.
      * </ul>
      *
-     * @return true when completion must keep the external entity, false when it must remove it
+     * @return true when completion must always keep the external entity, false when the setting decides
      */
     public boolean isTimeRecord() {
         return TYPE_TIME_BLOCK.equals(type) || isObservedEpisode();
@@ -73,7 +73,7 @@ public record CoreExecutable(
      * pipeline, not by a user edit: the only writer that stamps {@code PLANNER} on something that
      * is not a {@code TIME_BLOCK} is the recorder of observed episodes, and it inserts them already
      * completed. An {@code ACTIVITY} the user creates and finishes later carries no {@code origin}
-     * at all, so it keeps the ordinary delete-on-completion behaviour.
+     * at all, so the setting applies to it.
      *
      * <p>A settled {@code PLANNER} block satisfies this too, harmlessly: {@link #isTimeRecord()}
      * has already claimed it by type, for the very same reason.

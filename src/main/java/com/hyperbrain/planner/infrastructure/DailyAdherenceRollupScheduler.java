@@ -1,6 +1,7 @@
 package com.hyperbrain.planner.infrastructure;
 
 import com.hyperbrain.planner.application.DailyAdherenceRollupService;
+import com.hyperbrain.shared.features.FeaturesProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,29 +16,30 @@ import java.util.UUID;
  * wake-triggered morning dispatch), so the day is fully settled — the DR-08 expiry sweep has closed
  * yesterday's open blocks — and the ritual proxy ({@code lastFiredDay}) still points at yesterday.
  *
- * <p>Modeled on {@code MorningAgendaScheduler}: thin, anchored to {@code America/Bogota}, and switched
- * off in tests via {@code app.telemetry.rollup.scheduling-enabled=false} so the rollup can be driven
- * deterministically.
+ * <p>Thin, so tests can drive the rollup itself deterministically.
  */
 @Component
-@ConditionalOnProperty(prefix = "app.telemetry.rollup", name = "scheduling-enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "app.features.planner.adherence-rollup.enabled", havingValue = "true")
 public class DailyAdherenceRollupScheduler {
-
-    private static final ZoneId ZONE = ZoneId.of("America/Bogota");
 
     private final DailyAdherenceRollupService rollupService;
     private final UUID defaultUserId;
+    private final ZoneId zone;
 
     public DailyAdherenceRollupScheduler(
         DailyAdherenceRollupService rollupService,
-        @Value("${app.sync.default-user-id}") UUID defaultUserId
+        @Value("${app.sync.default-user-id}") UUID defaultUserId,
+        FeaturesProperties features
     ) {
         this.rollupService = rollupService;
         this.defaultUserId = defaultUserId;
+        this.zone = features.planner().adherenceRollup().zone();
     }
 
-    @Scheduled(cron = "${app.telemetry.rollup.cron:0 30 3 * * *}", zone = "America/Bogota")
+    @Scheduled(
+        cron = "${app.features.planner.adherence-rollup.cron}",
+        zone = "${app.features.planner.adherence-rollup.zone}")
     public void rollupPreviousDay() {
-        rollupService.rollup(defaultUserId, LocalDate.now(ZONE).minusDays(1));
+        rollupService.rollup(defaultUserId, LocalDate.now(zone).minusDays(1));
     }
 }
