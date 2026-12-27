@@ -281,6 +281,30 @@ class CalendarEventHandlerTest {
         verifyNoInteractions(outboxRepo, containment, priorityReflector);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Operation.class)
+    @DisplayName("a calendar the core only writes to brings nothing in, not even a deletion")
+    void nothing_comes_in_from_write_only_calendars(Operation operation) {
+        // Given
+        handler = newHandler(new AppleRouting(
+            List.of("Reminders"), List.of(), "Reminders", "Compras", Map.of(), List.of("Work")));
+        UUID localId = UUID.randomUUID();
+        if (operation == Operation.DELETED) {
+            when(syncMappingRepo.findByExternalSystemAndId("APPLE", "EKEvent-9"))
+                .thenReturn(Optional.of(syncMapping("EKEvent-9", localId, "any")));
+            when(executableRepo.findById(localId)).thenReturn(Optional.of(executable(localId)));
+        }
+
+        // When
+        handler.handle(calendarEvent("EKEvent-9", operation,
+            operation == Operation.DELETED ? null : calendarPayload("Work")));
+
+        // Then
+        verify(executableRepo, never()).deleteById(any());
+        verify(executableRepo, never()).upsert(any());
+        verifyNoInteractions(outboxRepo, containment, priorityReflector);
+    }
+
     private static SentinelEvent calendarEvent(String entityId, Operation op, String payload) {
         return new SentinelEvent(
             "1", UUID.randomUUID().toString(), "APPLE",

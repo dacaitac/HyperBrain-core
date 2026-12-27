@@ -122,7 +122,7 @@ public class CalendarEventHandler implements IEventHandler {
 
     private void handleUpsert(SentinelEvent event) {
         CalendarEventPayload payload = payloadParser.parseCalendarEvent(event.payload());
-        if (!routing.allows(CommandType.CALENDAR_EVENT, payload.calendarName())) {
+        if (!routing.accepts(CommandType.CALENDAR_EVENT, payload.calendarName())) {
             log.info("CALENDAR_EVENT {} is in calendar \"{}\", outside the Apple scope; event {} discarded",
                 event.entityId(), payload.calendarName(), event.eventId());
             return;
@@ -255,7 +255,7 @@ public class CalendarEventHandler implements IEventHandler {
                 event.entityId(), localId);
             return;
         }
-        if (!routing.allowsDeleting(CommandType.CALENDAR_EVENT,
+        if (!routing.acceptsDeletion(CommandType.CALENDAR_EVENT,
                 executable.get().type(), executable.get().sourceCalendar())) {
             log.info("CALENDAR_EVENT {} belonged to a calendar outside the Apple scope; DELETE event {} discarded",
                 event.entityId(), event.eventId());

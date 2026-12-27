@@ -8,6 +8,7 @@ import java.util.Map;
  *
  * @param reminderLists       the reminder lists the core may read from and write to
  * @param calendars           the calendars the core may read from and write to
+ * @param writeOnlyCalendars  calendars the core writes to but never reads from
  * @param defaultReminderList list for a reminder whose row does not say where it belongs; explicit so
  *                            that the satellite never falls back to whichever list the user has as default
  * @param shoppingList        list that {@code BUYING} rows are pinned to, whatever their source, so
@@ -20,8 +21,15 @@ public record AppleRouting(
     List<String> calendars,
     String defaultReminderList,
     String shoppingList,
-    Map<String, String> calendarNames
+    Map<String, String> calendarNames,
+    List<String> writeOnlyCalendars
 ) {
+
+    /** Routing where every calendar in scope is both read and written. */
+    public AppleRouting(List<String> reminderLists, List<String> calendars, String defaultReminderList,
+                        String shoppingList, Map<String, String> calendarNames) {
+        this(reminderLists, calendars, defaultReminderList, shoppingList, calendarNames, List.of());
+    }
 
     private static final String BUYING_TYPE = "BUYING";
 
@@ -47,14 +55,32 @@ public record AppleRouting(
         return isBlank(sourceCalendar) ? "" : sourceCalendar;
     }
 
-    /** Whether the core may read from and write to that list or calendar. */
+    /** Whether the core may write to that list or calendar. */
     public boolean allows(CommandType kind, String name) {
-        return name != null && containersOf(kind).contains(name);
+        return name != null && (readContainers(kind).contains(name)
+            || kind == CommandType.CALENDAR_EVENT && writeOnlyCalendars.contains(name));
     }
 
-    /** Whether the core may touch any list (or calendar) at all. */
+    /** Whether what Apple reports about that list or calendar is taken into the core. */
+    public boolean accepts(CommandType kind, String name) {
+        return name != null && readContainers(kind).contains(name);
+    }
+
+    /** Whether the core may write to any list (or calendar) at all. */
     public boolean allowsAny(CommandType kind) {
-        return !containersOf(kind).isEmpty();
+        return !readContainers(kind).isEmpty()
+            || kind == CommandType.CALENDAR_EVENT && !writeOnlyCalendars.isEmpty();
+    }
+
+    /**
+     * Whether a deletion reported by Apple removes the row: the counterpart of
+     * {@link #allowsDeleting} restricted to what the core reads.
+     */
+    public boolean acceptsDeletion(CommandType kind, String executableType, String sourceCalendar) {
+        String location = isBlank(sourceCalendar)
+            ? destinationOf(kind, executableType, sourceCalendar)
+            : sourceCalendar;
+        return location.isEmpty() ? !readContainers(kind).isEmpty() : accepts(kind, location);
     }
 
     /**
@@ -94,7 +120,7 @@ public record AppleRouting(
             : inbound.sameStateAs(current);
     }
 
-    private List<String> containersOf(CommandType kind) {
+    private List<String> readContainers(CommandType kind) {
         return kind == CommandType.REMINDER ? reminderLists : calendars;
     }
 

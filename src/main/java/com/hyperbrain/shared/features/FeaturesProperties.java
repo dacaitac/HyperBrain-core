@@ -54,8 +54,12 @@ public record FeaturesProperties(
     ) {
     }
 
-    /** The reminder lists and calendars the core may read from and write to; anything else is ignored. */
-    public record AppleScope(List<String> reminderLists, List<String> calendars) {
+    /**
+     * The reminder lists and calendars the core may read from and write to, plus the calendars it only
+     * writes to; anything else is ignored.
+     */
+    public record AppleScope(List<String> reminderLists, List<String> calendars,
+                             List<String> calendarsWriteOnly) {
 
         public boolean allowsReminderList(String name) {
             return name != null && reminderLists.contains(name);

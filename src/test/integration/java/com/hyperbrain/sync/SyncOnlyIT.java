@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor;
@@ -129,7 +131,7 @@ class SyncOnlyIT {
     @NullSource
     @ValueSource(strings = "computed-by-another-version")
     @DisplayName("a webhook of a page that did not change leaves the row intact and notifies nobody")
-    void unchanged_page_moves_nothing(String checksum) {
+    void unchanged_page_moves_nothing(String checksum) throws Exception {
         // Given a mapping that cannot recognize the page by its checksum
         jdbcTemplate.update(
             "UPDATE sync_mappings SET last_known_checksum = ? WHERE external_system = 'NOTION'", checksum);
@@ -247,8 +249,9 @@ class SyncOnlyIT {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table, Integer.class);
     }
 
-    private void deliverPage(String name, String status, boolean complete, String lastEditedTime) {
-        consumer.onMessage("""
+    private void deliverPage(String name, String status, boolean complete, String lastEditedTime)
+            throws Exception {
+        String envelope = """
             {"source_system":"NOTION","message_id":"%s","delivery_channel":"automation",
              "timestamp":"%s",
              "payload":{"source":{"type":"automation","automation_id":"auto-1"},"data":
@@ -262,7 +265,11 @@ class SyncOnlyIT {
                  "Date":{"type":"date","date":{"start":"2026-12-10T09:00:00.000-05:00",
                    "end":"2026-12-10T10:00:00.000-05:00"}}}}}}
             """.formatted(UUID.randomUUID(), lastEditedTime, pageId, lastEditedTime, TASKS_DB,
-            name, status, complete));
+            name, status, complete);
+        // What the API answers when the core asks again for the current page
+        NOTION.stubFor(get(urlEqualTo("/v1/pages/" + pageId))
+            .willReturn(okJson(objectMapper.readTree(envelope).path("payload").path("data").toString())));
+        consumer.onMessage(envelope);
     }
 
     private void deliverReminder(String title, boolean completed, String list) {

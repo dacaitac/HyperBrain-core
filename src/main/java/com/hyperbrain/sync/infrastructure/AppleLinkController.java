@@ -2,6 +2,7 @@ package com.hyperbrain.sync.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.hyperbrain.sync.application.AppleLinkService;
+import com.hyperbrain.sync.domain.model.AppleEventRef;
 import com.hyperbrain.sync.domain.model.AppleReminderRef;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +33,26 @@ class AppleLinkController {
     AppleLinkService.Report link(@RequestBody JsonNode reminders,
                                  @RequestParam(defaultValue = "false") boolean apply) {
         return service.link(parse(reminders), apply);
+    }
+
+    /** The body is what SentinelAPI answers to {@code GET /events}. */
+    @PostMapping("/internal/apple/event-links")
+    AppleLinkService.EventReport linkEvents(@RequestBody JsonNode events,
+                                            @RequestParam(defaultValue = "false") boolean apply) {
+        if (!events.isArray()) {
+            throw new IllegalArgumentException("Expected the array returned by GET /events");
+        }
+        List<AppleEventRef> refs = new ArrayList<>();
+        for (JsonNode item : events) {
+            JsonNode payload = item.path("payload");
+            refs.add(new AppleEventRef(
+                item.required("id").asText(),
+                payload.required("title").asText(),
+                payload.required("calendar_name").asText(),
+                OffsetDateTime.parse(payload.required("start_time").asText()),
+                !payload.path("recurrence").asText("").isBlank()));
+        }
+        return service.linkEvents(refs, apply);
     }
 
     private static List<AppleReminderRef> parse(JsonNode body) {

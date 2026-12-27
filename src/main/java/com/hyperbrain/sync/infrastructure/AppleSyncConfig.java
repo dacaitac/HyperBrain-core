@@ -15,6 +15,7 @@ public class AppleSyncConfig {
         FeaturesProperties.AppleOutbound outbound = features.sync().appleOutbound();
         return new AppleRouting(
             scope.reminderLists(), scope.calendars(),
-            outbound.defaultReminderList(), outbound.shoppingList(), outbound.calendarNames());
+            outbound.defaultReminderList(), outbound.shoppingList(), outbound.calendarNames(),
+            scope.calendarsWriteOnly());
     }
 }

@@ -1,5 +1,6 @@
 package com.hyperbrain.sync.application;
 
+import com.hyperbrain.sync.domain.model.AppleEventRef;
 import com.hyperbrain.sync.domain.model.AppleReminderRef;
 import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CoreExecutable;
@@ -93,6 +94,55 @@ class AppleLinkServiceTest {
 
         assertThat(report.unmatched()).containsExactly("Call");
         assertThat(report.outOfScope()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("links an event with the same title, start and destination calendar")
+    void links_events() {
+        CoreExecutable row = activity("Vet");
+        when(executableRepo.findWithoutMapping("APPLE")).thenReturn(List.of(row));
+
+        AppleLinkService.EventReport report =
+            eventService().linkEvents(List.of(event("e", "vet", "HyperBrain", false)), true);
+
+        ArgumentCaptor<SyncMapping> mapping = ArgumentCaptor.forClass(SyncMapping.class);
+        verify(syncMappingRepo).insert(mapping.capture());
+        assertThat(mapping.getValue().localId()).isEqualTo(row.id());
+        assertThat(report.linked()).hasSize(1);
+        assertThat(report.missing()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a series, another calendar or two candidates are doubtful and left alone")
+    void doubtful_events_are_not_linked() {
+        when(executableRepo.findWithoutMapping("APPLE"))
+            .thenReturn(List.of(activity("Series"), activity("Elsewhere"), activity("Twice"), activity("New")));
+
+        AppleLinkService.EventReport report = eventService().linkEvents(List.of(
+            event("a", "Series", "HyperBrain", true),
+            event("b", "Elsewhere", "Casa", false),
+            event("c", "Twice", "HyperBrain", false),
+            event("d", "Twice", "HyperBrain", false)), true);
+
+        assertThat(report.doubtful()).extracting(AppleLinkService.Row::title)
+            .containsExactly("Series", "Elsewhere", "Twice");
+        assertThat(report.missing()).extracting(AppleLinkService.Row::title).containsExactly("New");
+        verify(syncMappingRepo, never()).insert(any());
+    }
+
+    private AppleLinkService eventService() {
+        AppleRouting routing = new AppleRouting(List.of("Reminders"), List.of(), "Reminders", "Compras",
+            Map.of("ACTIVITY", "HyperBrain"), List.of("HyperBrain"));
+        return new AppleLinkService(executableRepo, syncMappingRepo, routing, USER);
+    }
+
+    private static AppleEventRef event(String id, String title, String calendar, boolean recurring) {
+        return new AppleEventRef(id, title, calendar, DUE, recurring);
+    }
+
+    private static CoreExecutable activity(String name) {
+        return new CoreExecutable(
+            UUID.randomUUID(), USER, name, null, "ACTIVITY", "TODO", DUE, null, null, false, "SYNC");
     }
 
     private static AppleReminderRef reminder(String id, String title, String list) {

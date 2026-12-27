@@ -1,5 +1,6 @@
 package com.hyperbrain.sync.application;
 
+import com.hyperbrain.sync.domain.model.AppleEventRef;
 import com.hyperbrain.sync.domain.model.AppleReminderRef;
 import com.hyperbrain.sync.domain.model.AppleRouting;
 import com.hyperbrain.sync.domain.model.CommandType;
@@ -105,6 +106,79 @@ public class AppleLinkService {
             (int) reminders.stream()
                 .filter(r -> !routing.allows(CommandType.REMINDER, r.listName()))
                 .count());
+    }
+
+    /**
+     * @param applied whether the links were stored, or only proposed
+     * @param linked  event-row pairs
+     * @param doubtful rows that have a look-alike event which cannot be linked safely (several
+     *                 candidates, a series, or another calendar); creating their event could duplicate it
+     * @param missing rows with no look-alike event at all
+     */
+    public record EventReport(boolean applied, List<Link> linked, List<Row> doubtful, List<Row> missing) {
+    }
+
+    /**
+     * @param localId the row
+     * @param title   its name
+     */
+    public record Row(UUID localId, String title) {
+    }
+
+    /**
+     * Matches rows that become calendar events against the events Apple holds. A link needs the same
+     * title, the same start instant and the calendar the row would be written to, one to one.
+     *
+     * @param events every event Apple holds
+     * @param apply  false to only report
+     * @return the outcome
+     */
+    @Transactional
+    public EventReport linkEvents(List<AppleEventRef> events, boolean apply) {
+        List<AppleEventRef> unlinked = events.stream()
+            .filter(e -> syncMappingRepo
+                .findByExternalSystemAndId(EXTERNAL_SYSTEM, e.externalId()).isEmpty())
+            .toList();
+        List<CoreExecutable> rows = executableRepo.findWithoutMapping(EXTERNAL_SYSTEM).stream()
+            .filter(row -> destinationCalendar(row) != null)
+            .toList();
+        List<Link> linked = new ArrayList<>();
+        List<Row> doubtful = new ArrayList<>();
+        List<Row> missing = new ArrayList<>();
+        for (CoreExecutable row : rows) {
+            List<AppleEventRef> alike = unlinked.stream().filter(e -> looksLike(e, row)).toList();
+            boolean single = alike.size() == 1
+                && !alike.get(0).recurring()
+                && alike.get(0).calendar().equals(destinationCalendar(row))
+                && rows.stream().filter(other -> looksLike(alike.get(0), other)).count() == 1;
+            if (alike.isEmpty()) {
+                missing.add(new Row(row.id(), row.name()));
+            } else if (single) {
+                linked.add(new Link(alike.get(0).externalId(), row.id(), row.name()));
+            } else {
+                doubtful.add(new Row(row.id(), row.name()));
+            }
+        }
+        if (apply) {
+            linked.forEach(this::store);
+        }
+        return new EventReport(apply, linked, doubtful, missing);
+    }
+
+    /** The calendar in scope the row would be written to; null when it is not a calendar row. */
+    private String destinationCalendar(CoreExecutable row) {
+        if (row.startTime() == null || WriteCommandFactory.commandTypeForExecutableType(row.type())
+                .filter(kind -> kind == CommandType.CALENDAR_EVENT).isEmpty()) {
+            return null;
+        }
+        String destination =
+            routing.destinationOf(CommandType.CALENDAR_EVENT, row.type(), row.sourceCalendar());
+        return routing.allows(CommandType.CALENDAR_EVENT, destination) ? destination : null;
+    }
+
+    private static boolean looksLike(AppleEventRef event, CoreExecutable row) {
+        return normalize(event.title()).equals(normalize(row.name()))
+            && sameInstant(event.start(), row.startTime());
     }
 
     private boolean belongsToAReminderInScope(CoreExecutable row) {

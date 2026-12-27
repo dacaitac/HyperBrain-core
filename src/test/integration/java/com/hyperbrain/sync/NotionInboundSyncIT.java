@@ -371,9 +371,12 @@ class NotionInboundSyncIT {
         // Notion truncates last_edited_time to the minute, so all five share one timestamp —
         // convergence relies on the checksum discard, never on sub-minute ordering (CA-29).
         for (int edit = 1; edit <= 5; edit++) {
-            deliver(automationEnvelope("burst-" + edit, pageId,
-                taskPage(pageId, "Edit " + edit, "In progress", false, "Task",
-                    "2026-07-07T15:00:00.000Z", null)));
+            String state = taskPage(pageId, "Edit " + edit, "In progress", false, "Task",
+                "2026-07-07T15:00:00.000Z", null);
+            // Copies of the same minute as the applied state are fetched again from the API
+            NOTION.stubFor(get(urlEqualTo("/v1/pages/" + pageId))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody(state)));
+            deliver(automationEnvelope("burst-" + edit, pageId, state));
         }
         // A redelivery of the third webhook (same message_id) — consumer dedup must absorb it
         deliver(automationEnvelope("burst-3", pageId,

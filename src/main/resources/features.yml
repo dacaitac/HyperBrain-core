@@ -16,6 +16,8 @@ app:
         reminder-lists: [ "Reminders" ]
         # Empty means no calendar event comes in or goes out.
         calendars: [ ]
+        # Calendars the core writes to but never reads from: nothing done there comes back.
+        calendars-write-only: [ ]
       notion-inbound:
         enabled: true
       notion-outbound:
