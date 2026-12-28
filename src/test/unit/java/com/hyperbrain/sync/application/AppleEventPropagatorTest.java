@@ -221,6 +221,26 @@ class AppleEventPropagatorTest {
     }
 
     @Test
+    @DisplayName("a change of calendar deletes the event and creates it again instead of updating it")
+    void calendar_change_deletes_and_recreates() {
+        // Given a block whose event was last written to another calendar
+        when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(executable("TIME_BLOCK", "PLANNED")));
+        when(syncMappingRepo.findByExternalSystemAndLocalId("APPLE", LOCAL_ID))
+            .thenReturn(Optional.of(mapping("EK-block-1")));
+        when(commandLogRepo.findLastWrittenCalendarNameByLocalId(LOCAL_ID)).thenReturn(Optional.of("DanielC"));
+
+        // When
+        service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
+
+        // Then
+        ArgumentCaptor<WriteCommand> captor = ArgumentCaptor.forClass(WriteCommand.class);
+        verify(commandPublisher, times(2)).publish(captor.capture(), eq(LOCAL_ID.toString()));
+        assertThat(captor.getAllValues()).extracting(WriteCommand::operation)
+            .containsExactly(Operation.DELETED, Operation.CREATED);
+        assertThat(captor.getAllValues().get(0).entityId()).isEqualTo("EK-block-1");
+    }
+
+    @Test
     @DisplayName("ADR-039: an unmapped TIME_BLOCK emits a CALENDAR_EVENT CREATE")
     void unmapped_time_block_emits_calendar_create() {
         when(executableRepo.findById(LOCAL_ID)).thenReturn(Optional.of(executable("TIME_BLOCK", "PLANNED")));

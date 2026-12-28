@@ -52,6 +52,15 @@ class JdbcWriteCommandLogRepository implements WriteCommandLogRepository {
         LIMIT 1
         """;
 
+    private static final String FIND_LAST_WRITTEN_CALENDAR_SQL = """
+        SELECT payload->>'calendar_name'
+        FROM sync_write_commands
+        WHERE local_id = ? AND command_type = 'CALENDAR_EVENT' AND operation <> 'DELETED'
+          AND status <> 'FAILED' AND COALESCE(payload->>'calendar_name', '') <> ''
+        ORDER BY created_at DESC
+        LIMIT 1
+        """;
+
     /**
      * Candidate owners of an event we wrote, by title and window. Two rows are read on purpose: a
      * second distinct local id means the match is ambiguous, and the caller refuses rather than guesses.
@@ -103,6 +112,12 @@ class JdbcWriteCommandLogRepository implements WriteCommandLogRepository {
             c.commandId(), c.userId(), c.localId(),
             c.commandType().name(), c.operation().name(),
             c.entityId(), c.payloadJson());
+    }
+
+    @Override
+    public Optional<String> findLastWrittenCalendarNameByLocalId(UUID localId) {
+        return jdbcTemplate.queryForList(FIND_LAST_WRITTEN_CALENDAR_SQL, String.class, localId)
+            .stream().findFirst();
     }
 
     @Override

@@ -53,6 +53,15 @@ public interface WriteCommandLogRepository {
     Optional<CommandType> findLastWrittenCommandTypeByLocalId(UUID localId);
 
     /**
+     * Calendar named by the last calendar write of an executable that did not fail, to notice that the
+     * next one would move the event to another calendar.
+     *
+     * @param localId the executable
+     * @return the calendar name, or empty when no calendar write names one
+     */
+    Optional<String> findLastWrittenCalendarNameByLocalId(UUID localId);
+
+    /**
      * Returns the executable a calendar event we wrote ourselves belongs to, matched by <b>content</b>
      * rather than by identifier: the local id of a recent {@code CALENDAR_EVENT} command whose payload
      * carries exactly this title and window.

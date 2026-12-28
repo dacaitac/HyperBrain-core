@@ -222,9 +222,39 @@ public class AppleEventPropagator implements IEventPropagator {
             propagateKindTransition(event, executable, mapping, mappedKind.get(), kind);
             return;
         }
+        if (kind == CommandType.CALENDAR_EVENT && movesCalendar(executable)) {
+            propagateCalendarMove(event, executable, mapping);
+            return;
+        }
         emit(WriteCommandFactory.forUpsert(deterministicCommandId(event.id()), executable,
                 Operation.UPDATED, mapping.externalId(), routing),
             event, executable.userId(), executable.id(), mapping.externalId());
+    }
+
+    private boolean movesCalendar(CoreExecutable executable) {
+        String destination = routing.destinationOf(
+            CommandType.CALENDAR_EVENT, executable.type(), executable.sourceCalendar());
+        return !destination.isBlank() && commandLogRepo
+            .findLastWrittenCalendarNameByLocalId(executable.id())
+            .filter(previous -> !previous.equals(destination))
+            .isPresent();
+    }
+
+    /**
+     * Moves an event between calendars by deleting it and creating it again. An in-place update would
+     * make EventKit give the event a new identifier that SentinelAPI does not report back, leaving the
+     * mapping pointing at an event that no longer exists.
+     */
+    private void propagateCalendarMove(OutboxEvent event, CoreExecutable executable, SyncMapping mapping) {
+        UUID localId = executable.id();
+        WriteCommand deleteCommand = WriteCommandFactory.forDelete(
+            deterministicCommandId(event.id(), "delete"), CommandType.CALENDAR_EVENT, mapping.externalId());
+        emit(Optional.of(deleteCommand), event, executable.userId(), localId, localId.toString());
+        emit(WriteCommandFactory.forUpsert(deterministicCommandId(event.id(), "create"),
+                executable, Operation.CREATED, null, routing),
+            event, executable.userId(), localId, localId.toString());
+        log.info("Executable {} changed calendar; deleted event {} and re-created it",
+            localId, mapping.externalId());
     }
 
     /**
