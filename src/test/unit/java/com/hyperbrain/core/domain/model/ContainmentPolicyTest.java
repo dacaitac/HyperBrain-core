@@ -33,6 +33,7 @@ class ContainmentPolicyTest {
     @DisplayName("a type that already owns a calendar window can never be contained")
     void calendar_types_are_not_containable() {
         assertThat(ContainmentPolicy.containable("ACTIVITY")).isFalse();
+        assertThat(ContainmentPolicy.containable("WORK")).isFalse();
         assertThat(ContainmentPolicy.containable("LEARNING_SESSION")).isFalse();
         assertThat(ContainmentPolicy.containable("AGENDA")).isFalse();
     }

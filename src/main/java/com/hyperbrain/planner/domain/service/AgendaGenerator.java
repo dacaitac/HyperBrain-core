@@ -65,7 +65,7 @@ public class AgendaGenerator {
 
     /** Types that own a calendar window of their own and can therefore never be put inside one. */
     private static final Set<ExecutableType> SELF_SCHEDULING_TYPES =
-        Set.of(ExecutableType.ACTIVITY, ExecutableType.LEARNING_SESSION);
+        Set.of(ExecutableType.ACTIVITY, ExecutableType.WORK, ExecutableType.LEARNING_SESSION);
 
     private final PlannerConstraints constraints;
     private final WigPortfolioSelector wigPortfolioSelector;

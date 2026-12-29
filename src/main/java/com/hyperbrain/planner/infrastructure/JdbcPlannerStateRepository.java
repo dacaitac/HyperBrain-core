@@ -461,7 +461,7 @@ class JdbcPlannerStateRepository implements PlannerStateRepository {
         SELECT e.id, e.start_time, e.end_time
         FROM core_executable e
         WHERE e.user_id = ?
-          AND e.type IN ('ACTIVITY', 'LEARNING_SESSION')
+          AND e.type IN ('ACTIVITY', 'WORK', 'LEARNING_SESSION')
           AND e.status NOT IN ('DONE', 'FAILED')
           AND e.system_generated = false
           AND e.start_time IS NOT NULL
@@ -480,7 +480,7 @@ class JdbcPlannerStateRepository implements PlannerStateRepository {
         SELECT e.id, e.start_time, e.end_time
         FROM core_executable e
         WHERE e.user_id = ?
-          AND e.type IN ('ACTIVITY', 'LEARNING_SESSION')
+          AND e.type IN ('ACTIVITY', 'WORK', 'LEARNING_SESSION')
           AND e.status IN ('TODO', 'IN_PROGRESS')
           AND e.system_generated = false
           AND e.start_time IS NOT NULL

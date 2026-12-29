@@ -24,6 +24,7 @@ import java.util.Set;
  *   <tr><td>{@code TASK}</td><td>re-dated to the next day (never closed, never cloned)</td></tr>
  *   <tr><td>{@code AGENDA}</td><td>{@code FAILED}, cloned when it has a frequency (same as ACTIVITY)</td></tr>
  *   <tr><td>{@code ACTIVITY}</td><td>{@code FAILED}, cloned only when it has a frequency</td></tr>
+ *   <tr><td>{@code WORK}</td><td>same as ACTIVITY</td></tr>
  *   <tr><td>{@code BUYING}</td><td>date cleared (back to the dateless bag)</td></tr>
  *   <tr><td>{@code TIME_BLOCK}</td><td>{@code DONE}</td></tr>
  * </table>
@@ -46,6 +47,7 @@ public final class OverduePolicy {
         "HABIT", OverdueAction.CLOSE_AS_FAILED,
         "LEAD_MEASURE", OverdueAction.CLOSE_AS_FAILED,
         "ACTIVITY", OverdueAction.CLOSE_AS_FAILED,
+        "WORK", OverdueAction.CLOSE_AS_FAILED,
         "AGENDA", OverdueAction.CLOSE_AS_FAILED,
         "TASK", OverdueAction.RESCHEDULE,
         "BUYING", OverdueAction.CLEAR_DATE);

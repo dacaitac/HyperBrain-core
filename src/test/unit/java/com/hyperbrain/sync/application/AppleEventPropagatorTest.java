@@ -60,7 +60,7 @@ class AppleEventPropagatorTest {
         List.of("HyperBrain", "Trabajo", "DanielC"),
         "Reminders", "Compras", Map.of(
             "ACTIVITY", "HyperBrain", "LEARNING_SESSION", "HyperBrain",
-            "TIME_BLOCK", "Trabajo", "AGENDA", "DanielC"));
+            "TIME_BLOCK", "HyperBrain", "WORK", "Trabajo", "AGENDA", "DanielC"));
 
     private static final AppleRouting ONLY_REMINDERS = new AppleRouting(
         List.of("Reminders"), List.of(), ROUTING.defaultReminderList(), ROUTING.shoppingList(),
@@ -210,14 +210,14 @@ class AppleEventPropagatorTest {
         // When
         service.propagate(event("CORE_EXECUTABLE", "ExecutableUpdatedEvent", "NOTION"));
 
-        // Then a CALENDAR_EVENT UPDATE against the block's EventKit id, on the "Trabajo" calendar
+        // Then a CALENDAR_EVENT UPDATE against the block's EventKit id, on the "HyperBrain" calendar
         ArgumentCaptor<WriteCommand> captor = ArgumentCaptor.forClass(WriteCommand.class);
         verify(commandPublisher).publish(captor.capture(), eq("EK-block-1"));
         assertThat(captor.getValue().operation()).isEqualTo(Operation.UPDATED);
         assertThat(captor.getValue().commandType()).isEqualTo(CommandType.CALENDAR_EVENT);
         assertThat(captor.getValue().entityId()).isEqualTo("EK-block-1");
         assertThat(((CalendarEventPayload) captor.getValue().payload()).calendarName())
-            .isEqualTo("Trabajo");
+            .isEqualTo("HyperBrain");
     }
 
     @Test

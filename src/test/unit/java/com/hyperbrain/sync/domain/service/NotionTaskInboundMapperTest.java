@@ -116,6 +116,7 @@ class NotionTaskInboundMapperTest {
         "Activity, ACTIVITY",
         "Agenda, AGENDA",
         "Learning Session, LEARNING_SESSION",
+        "Work, WORK",
         "Buying, BUYING",
         "Chores, TASK",
         ", TASK"})

@@ -28,7 +28,7 @@ class ContainmentEligibilityRuleTest {
     }
 
     @ParameterizedTest(name = "{0} cannot be contained → container cleared, window kept")
-    @ValueSource(strings = {"ACTIVITY", "LEARNING_SESSION", "AGENDA"})
+    @ValueSource(strings = {"ACTIVITY", "WORK", "LEARNING_SESSION", "AGENDA"})
     @DisplayName("a calendar-event / AGENDA type dropped into a block is NOT contained (container cleared)")
     void calendar_types_are_never_contained(String type) {
         ExecutableSnapshot merged = ExecutableSnapshotBuilder.snapshot()

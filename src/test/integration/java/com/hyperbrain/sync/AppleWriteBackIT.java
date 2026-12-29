@@ -168,8 +168,8 @@ class AppleWriteBackIT {
         assertThat(command.path("command_type").asText()).isEqualTo("CALENDAR_EVENT");
         assertThat(command.path("operation").asText()).isEqualTo("UPDATED");
         assertThat(command.path("entity_id").asText()).isEqualTo(entityId);
-        // Type-routed destination: a block goes to its own calendar, not the activities one.
-        assertThat(command.path("payload").path("calendar_name").asText()).isEqualTo("Trabajo");
+        // Type-routed destination: a block shares the activities calendar.
+        assertThat(command.path("payload").path("calendar_name").asText()).isEqualTo("HyperBrain");
         // Exactly one command: the settlement event itself reaches no propagator, so it cannot
         // produce a competing second write.
         assertThat(receiveOne(COMMANDS_QUEUE)).isEmpty();

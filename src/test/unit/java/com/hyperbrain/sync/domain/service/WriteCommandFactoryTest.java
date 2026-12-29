@@ -200,14 +200,15 @@ class WriteCommandFactoryTest {
     @CsvSource({
         "ACTIVITY, HyperBrain",
         "LEARNING_SESSION, HyperBrain",
-        "TIME_BLOCK, Trabajo",
+        "TIME_BLOCK, HyperBrain",
+        "WORK, Trabajo",
         "AGENDA, DanielC"})
     @DisplayName("core#64/#65: calendar-event types route to their configured destination calendar by type")
     void calendar_event_types_route_by_configured_calendar(String type, String expectedCalendar) {
         // Given the per-type calendar routing config and an executable carrying a different source_calendar
         Map<String, String> calendarNames = Map.of(
             "ACTIVITY", "HyperBrain", "LEARNING_SESSION", "HyperBrain",
-            "TIME_BLOCK", "Trabajo", "AGENDA", "DanielC");
+            "TIME_BLOCK", "HyperBrain", "WORK", "Trabajo", "AGENDA", "DanielC");
         CoreExecutable executable = executable(type, "TODO", START, END, "SomeOtherSource");
 
         // When
@@ -272,7 +273,7 @@ class WriteCommandFactoryTest {
     @DisplayName("reminder and event types (incl. AGENDA since core#65) are writable; unknown is not")
     void writable_types() {
         for (String type : new String[] {"TASK", "HABIT", "LEAD_MEASURE", "BUYING",
-            "ACTIVITY", "LEARNING_SESSION", "TIME_BLOCK", "AGENDA"}) {
+            "ACTIVITY", "WORK", "LEARNING_SESSION", "TIME_BLOCK", "AGENDA"}) {
             assertThat(WriteCommandFactory.isWritable(type)).as("writable %s", type).isTrue();
         }
         assertThat(WriteCommandFactory.isWritable("UNKNOWN")).isFalse();

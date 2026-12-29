@@ -69,6 +69,7 @@ public final class NotionTaskMapper {
         Map.entry("HABIT", "Habit"),
         Map.entry("LEAD_MEASURE", "Lead Measure"),
         Map.entry("ACTIVITY", "Activity"),
+        Map.entry("WORK", "Work"),
         Map.entry("AGENDA", "Agenda"),
         Map.entry("LEARNING_SESSION", "Learning Session"),
         Map.entry("BUYING", "Buying"),

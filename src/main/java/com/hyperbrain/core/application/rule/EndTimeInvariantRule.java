@@ -21,7 +21,7 @@ public class EndTimeInvariantRule extends SwitchableRule {
 
     /** Executable types whose end_time is a real time-block boundary and must be preserved. */
     private static final Set<String> EVENT_TYPES =
-        Set.of("ACTIVITY", "AGENDA", "LEARNING_SESSION", "TIME_BLOCK");
+        Set.of("ACTIVITY", "WORK", "AGENDA", "LEARNING_SESSION", "TIME_BLOCK");
 
     public EndTimeInvariantRule(FeatureFlags features) {
         super(Feature.END_TIME_INVARIANT, features);

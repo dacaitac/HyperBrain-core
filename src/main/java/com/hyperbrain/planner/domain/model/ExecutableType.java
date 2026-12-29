@@ -12,6 +12,7 @@ public enum ExecutableType {
     HABIT,
     LEAD_MEASURE,
     ACTIVITY,
+    WORK,
     AGENDA,
     LEARNING_SESSION,
     TICKET

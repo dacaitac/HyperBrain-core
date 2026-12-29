@@ -43,7 +43,8 @@ app:
         calendar-names:
           ACTIVITY: HyperBrain
           LEARNING_SESSION: HyperBrain
-          TIME_BLOCK: Trabajo
+          TIME_BLOCK: HyperBrain
+          WORK: Trabajo
           AGENDA: DanielC
       # Delivers pending outbox events; every outbound feature needs it.
       outbox-relay:

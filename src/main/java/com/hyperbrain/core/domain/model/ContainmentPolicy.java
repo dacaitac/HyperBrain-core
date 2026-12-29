@@ -47,10 +47,10 @@ public final class ContainmentPolicy {
      * member through an argument precondition instead — a caller contract, not a second criterion.
      */
     private static final Set<String> NON_CONTAINABLE_TYPES =
-        Set.of("ACTIVITY", "LEARNING_SESSION", "AGENDA");
+        Set.of("ACTIVITY", "WORK", "LEARNING_SESSION", "AGENDA");
 
     /** Types whose calendar projection is an event and therefore receive the container's end instant. */
-    private static final Set<String> EVENT_TYPES = Set.of("ACTIVITY", "AGENDA", "LEARNING_SESSION");
+    private static final Set<String> EVENT_TYPES = Set.of("ACTIVITY", "WORK", "AGENDA", "LEARNING_SESSION");
 
     private ContainmentPolicy() {
     }

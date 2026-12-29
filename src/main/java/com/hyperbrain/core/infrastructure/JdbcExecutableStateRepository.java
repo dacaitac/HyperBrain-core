@@ -144,14 +144,14 @@ class JdbcExecutableStateRepository implements ExecutableStateRepository {
         )
         UPDATE core_executable e
         SET start_time = ?::timestamptz,
-            end_time   = CASE WHEN e.type IN ('ACTIVITY', 'AGENDA', 'LEARNING_SESSION')
+            end_time   = CASE WHEN e.type IN ('ACTIVITY', 'WORK', 'AGENDA', 'LEARNING_SESSION')
                               THEN ?::timestamptz ELSE NULL END,
             cycle_id   = COALESCE(?::uuid, e.cycle_id)
         FROM (SELECT DISTINCT id, type FROM contained) c
         WHERE e.id = c.id
           AND (e.start_time IS DISTINCT FROM ?::timestamptz
                OR e.end_time IS DISTINCT FROM
-                  CASE WHEN e.type IN ('ACTIVITY', 'AGENDA', 'LEARNING_SESSION')
+                  CASE WHEN e.type IN ('ACTIVITY', 'WORK', 'AGENDA', 'LEARNING_SESSION')
                        THEN ?::timestamptz ELSE NULL END
                OR e.cycle_id IS DISTINCT FROM COALESCE(?::uuid, e.cycle_id))
         RETURNING e.id

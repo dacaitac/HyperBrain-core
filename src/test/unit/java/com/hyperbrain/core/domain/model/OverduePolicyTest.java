@@ -14,6 +14,7 @@ class OverduePolicyTest {
         assertThat(OverduePolicy.actionFor("HABIT")).isEqualTo(OverdueAction.CLOSE_AS_FAILED);
         assertThat(OverduePolicy.actionFor("LEAD_MEASURE")).isEqualTo(OverdueAction.CLOSE_AS_FAILED);
         assertThat(OverduePolicy.actionFor("ACTIVITY")).isEqualTo(OverdueAction.CLOSE_AS_FAILED);
+        assertThat(OverduePolicy.actionFor("WORK")).isEqualTo(OverdueAction.CLOSE_AS_FAILED);
         assertThat(OverduePolicy.actionFor("AGENDA")).isEqualTo(OverdueAction.CLOSE_AS_FAILED);
     }
 
@@ -48,7 +49,7 @@ class OverduePolicyTest {
     @DisplayName("the swept-type set is exactly the types with an action, so the SQL filter cannot drift from the table")
     void swept_types_match_the_table() {
         assertThat(OverduePolicy.sweptTypes())
-            .containsExactlyInAnyOrder("HABIT", "LEAD_MEASURE", "ACTIVITY", "AGENDA", "TASK", "BUYING");
+            .containsExactlyInAnyOrder("HABIT", "LEAD_MEASURE", "ACTIVITY", "WORK", "AGENDA", "TASK", "BUYING");
         assertThat(OverduePolicy.sweptTypes())
             .allSatisfy(type -> assertThat(OverduePolicy.actionFor(type)).isNotEqualTo(OverdueAction.NONE));
     }

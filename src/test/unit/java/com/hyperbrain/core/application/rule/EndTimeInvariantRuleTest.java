@@ -25,7 +25,7 @@ class EndTimeInvariantRuleTest {
     private final EndTimeInvariantRule rule = new EndTimeInvariantRule(TestFeatures.ALL_ON);
 
     @ParameterizedTest(name = "type={0}")
-    @ValueSource(strings = {"ACTIVITY", "AGENDA", "LEARNING_SESSION"})
+    @ValueSource(strings = {"ACTIVITY", "WORK", "AGENDA", "LEARNING_SESSION"})
     @DisplayName("preserves end_time for fixed time-block (event) types")
     void preserves_end_time_for_time_block_types(String type) {
         ExecutableSnapshot result =

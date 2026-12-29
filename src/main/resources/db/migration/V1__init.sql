@@ -82,7 +82,9 @@ CREATE TABLE core_executable (
     type               TEXT NOT NULL
                            CHECK (type IN ('TASK', 'HABIT', 'LEAD_MEASURE',
                                            'ACTIVITY', 'AGENDA', 'LEARNING_SESSION',
-                                           'BUYING', 'TIME_BLOCK', 'TICKET')),
+                                           'BUYING', 'TIME_BLOCK', 'TICKET',
+                                           -- Mirrors HyperBrain-Infra/supabase/migrations/20261229120000_work_executable_type.sql
+                                           'WORK')),
     status             TEXT NOT NULL DEFAULT 'TODO'
                            CHECK (status IN ('TODO', 'IN_PROGRESS', 'DONE',
                                              'FAILED', 'PLANNED', 'WAITING')),

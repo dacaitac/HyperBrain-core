@@ -57,6 +57,7 @@ public final class NotionTaskInboundMapper {
         Map.entry("Habit", "HABIT"),
         Map.entry("Lead Measure", "LEAD_MEASURE"),
         Map.entry("Activity", "ACTIVITY"),
+        Map.entry("Work", "WORK"),
         Map.entry("Agenda", "AGENDA"),
         Map.entry("Learning Session", "LEARNING_SESSION"),
         Map.entry("Buying", "BUYING"),

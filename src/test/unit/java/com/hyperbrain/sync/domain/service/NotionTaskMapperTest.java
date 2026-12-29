@@ -175,6 +175,7 @@ class NotionTaskMapperTest {
             "ACTIVITY, Activity",
             "AGENDA, Agenda",
             "LEARNING_SESSION, Learning Session",
+            "WORK, Work",
             "BUYING, Buying"
         })
         @DisplayName("maps every domain type to its Notion select option")

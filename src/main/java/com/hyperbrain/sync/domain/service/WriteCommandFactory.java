@@ -21,7 +21,7 @@ import java.util.UUID;
  *
  * <p>Write-back type mapping (single source of truth: {@link #APPLE_COMMAND_TYPES}):
  * {@code TASK}, {@code HABIT}, {@code LEAD_MEASURE}, {@code BUYING} → {@code REMINDER};
- * {@code ACTIVITY}, {@code LEARNING_SESSION}, {@code TIME_BLOCK} and {@code AGENDA} →
+ * {@code ACTIVITY}, {@code WORK}, {@code LEARNING_SESSION}, {@code TIME_BLOCK} and {@code AGENDA} →
  * {@code CALENDAR_EVENT}. {@code AGENDA} became bidirectional in core#65 (writable to its own
  * "DanielC" Google calendar, no longer read-only); any type absent from the map has no Apple
  * counterpart and is skipped. Calendar-event destinations are config-driven per type (core#64).
@@ -46,9 +46,10 @@ public final class WriteCommandFactory {
         "BUYING", CommandType.REMINDER,
         "ACTIVITY", CommandType.CALENDAR_EVENT,
         "LEARNING_SESSION", CommandType.CALENDAR_EVENT,
+        "WORK", CommandType.CALENDAR_EVENT,
         // ADR-039: after the TimeBlock collapse a block IS an executable; it write-backs as a
         // time-boxed EKEvent (start_time is always present on a block). Its destination calendar is
-        // config-driven per type (core#64): "Trabajo" by default, resolved by AppleRouting.
+        // config-driven per type (core#64): "HyperBrain" by default, resolved by AppleRouting.
         "TIME_BLOCK", CommandType.CALENDAR_EVENT,
         // core#65: AGENDA is now BIDIRECTIONAL — writable to its own named calendar ("DanielC",
         // a Google calendar verified writable via EventKit), no longer read-only. It rides the same
@@ -108,7 +109,7 @@ public final class WriteCommandFactory {
      *
      * @param executableType the {@code core_executable.type} value
      * @return true for the reminder types (TASK, HABIT, LEAD_MEASURE, BUYING) and the event types
-     *         (ACTIVITY, LEARNING_SESSION, TIME_BLOCK, AGENDA)
+     *         (ACTIVITY, WORK, LEARNING_SESSION, TIME_BLOCK, AGENDA)
      */
     public static boolean isWritable(String executableType) {
         return commandTypeForExecutableType(executableType).isPresent();
