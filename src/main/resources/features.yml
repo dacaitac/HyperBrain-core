@@ -53,6 +53,15 @@ app:
         listen-enabled: true
         poll-interval-ms: 30000
         batch-size: 50
+      # Two-way sync of the finance tables with their Notion databases: every pass reads both sides
+      # in full and applies what changed since the previous one.
+      finance-notion:
+        enabled: false
+        poll-interval-ms: 120000
+        # Transactions dated before this are never imported.
+        since: 2026-01-01
+        # A pass that would delete more records of one table than this deletes none and reports it.
+        max-deletes-per-pass: 25
       # Creates the page again when Notion answers that the mapped one no longer exists.
       notion-recreate-missing:
         enabled: false

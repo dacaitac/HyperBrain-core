@@ -3,6 +3,7 @@ package com.hyperbrain.shared.features;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -50,7 +51,8 @@ public record FeaturesProperties(
         Toggle appleCreateUnlinked,
         Toggle notionBackfillEndpoint,
         Toggle notionFingerprintTool,
-        Toggle appleLinkTool
+        Toggle appleLinkTool,
+        FinanceNotion financeNotion
     ) {
     }
 
@@ -58,6 +60,19 @@ public record FeaturesProperties(
      * The reminder lists and calendars the core may read from and write to, plus the calendars it only
      * writes to; anything else is ignored.
      */
+    /**
+     * @param since             transactions older than this are never imported
+     * @param maxDeletesPerPass a pass that would delete more records of one table deletes none
+     */
+    public record FinanceNotion(boolean enabled, long pollIntervalMs, LocalDate since, int maxDeletesPerPass) {
+
+        public FinanceNotion {
+            requirePositive("sync.finance-notion.poll-interval-ms", pollIntervalMs);
+            requirePositive("sync.finance-notion.max-deletes-per-pass", maxDeletesPerPass);
+            Objects.requireNonNull(since, "sync.finance-notion.since is missing");
+        }
+    }
+
     public record AppleScope(List<String> reminderLists, List<String> calendars,
                              List<String> calendarsWriteOnly) {
 

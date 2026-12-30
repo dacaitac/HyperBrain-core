@@ -105,6 +105,11 @@ class NotionRestClient implements NotionPort {
     }
 
     @Override
+    public String retrieveDataSource(String dataSourceId) {
+        return exchange(HttpMethod.GET, "/v1/data_sources/" + dataSourceId, null);
+    }
+
+    @Override
     public List<String> queryAllPages(String dataSourceId) {
         List<String> pages = new ArrayList<>();
         String cursor = null;

@@ -68,4 +68,12 @@ public interface NotionPort {
      * @throws NotionApiException if the API rejects a call or stays unavailable
      */
     List<String> queryAllPages(String dataSourceId);
+
+    /**
+     * Retrieves a data source's definition as raw JSON, to learn the option names its selects have.
+     *
+     * @param dataSourceId the data source
+     * @throws NotionApiException if the API rejects the call or stays unavailable
+     */
+    String retrieveDataSource(String dataSourceId);
 }

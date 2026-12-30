@@ -18,6 +18,7 @@ public enum Feature {
     APPLE_CREATE_UNLINKED("sync.apple-create-unlinked", f -> f.sync().appleCreateUnlinked().enabled()),
     NOTION_BACKFILL_ENDPOINT("sync.notion-backfill-endpoint", f -> f.sync().notionBackfillEndpoint().enabled()),
     NOTION_FINGERPRINT_TOOL("sync.notion-fingerprint-tool", f -> f.sync().notionFingerprintTool().enabled()),
+    FINANCE_NOTION_SYNC("sync.finance-notion", f -> f.sync().financeNotion().enabled()),
     APPLE_LINK_TOOL("sync.apple-link-tool", f -> f.sync().appleLinkTool().enabled()),
 
     END_TIME_INVARIANT("rules.end-time-invariant", f -> f.rules().endTimeInvariant().enabled()),

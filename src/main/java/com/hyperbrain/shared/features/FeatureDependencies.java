@@ -31,6 +31,9 @@ public final class FeatureDependencies {
         requires(APPLE_CREATE_UNLINKED, APPLE_OUTBOUND),
         requires(NOTION_BACKFILL_ENDPOINT, NOTION_INBOUND),
         requires(NOTION_FINGERPRINT_TOOL, NOTION_INBOUND),
+        // Two-way by definition: it needs both directions of the Notion connection.
+        requires(FINANCE_NOTION_SYNC, NOTION_INBOUND),
+        requires(FINANCE_NOTION_SYNC, NOTION_OUTBOUND),
 
         // Both close rows, and a closed row must record its outcome and spawn its next occurrence.
         requires(OVERDUE_SWEEP, COMPLETION_OUTCOME),

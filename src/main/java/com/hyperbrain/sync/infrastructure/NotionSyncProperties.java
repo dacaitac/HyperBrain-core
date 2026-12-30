@@ -40,6 +40,24 @@ public class NotionSyncProperties {
     /** Database id of the Cycles database (HU-14). */
     private String cyclesDatabaseId = "";
 
+    /** Data source of the finance Accounts database; blank leaves that table out of the sync. */
+    private String finAccountsDataSourceId = "";
+
+    /** Data source of the finance Categories database; blank leaves that table out of the sync. */
+    private String finCategoriesDataSourceId = "";
+
+    /** Data source of the finance Goals database; blank leaves that table out of the sync. */
+    private String finGoalsDataSourceId = "";
+
+    /** Data source of the finance Budgets database; blank leaves that table out of the sync. */
+    private String finBudgetsDataSourceId = "";
+
+    /** Data source of the finance Networth database; blank leaves that table out of the sync. */
+    private String finNetworthDataSourceId = "";
+
+    /** Data source of the finance Transactions database; blank leaves that table out of the sync. */
+    private String finTransactionsDataSourceId = "";
+
     /** Attempts per request before the failure escalates (429/5xx/IO, CA-8/CA-13). */
     private int maxAttempts = 3;
 
@@ -117,6 +135,54 @@ public class NotionSyncProperties {
 
     public void setCyclesDatabaseId(String cyclesDatabaseId) {
         this.cyclesDatabaseId = cyclesDatabaseId;
+    }
+
+    public String getFinAccountsDataSourceId() {
+        return finAccountsDataSourceId;
+    }
+
+    public void setFinAccountsDataSourceId(String id) {
+        this.finAccountsDataSourceId = id;
+    }
+
+    public String getFinCategoriesDataSourceId() {
+        return finCategoriesDataSourceId;
+    }
+
+    public void setFinCategoriesDataSourceId(String id) {
+        this.finCategoriesDataSourceId = id;
+    }
+
+    public String getFinGoalsDataSourceId() {
+        return finGoalsDataSourceId;
+    }
+
+    public void setFinGoalsDataSourceId(String id) {
+        this.finGoalsDataSourceId = id;
+    }
+
+    public String getFinBudgetsDataSourceId() {
+        return finBudgetsDataSourceId;
+    }
+
+    public void setFinBudgetsDataSourceId(String id) {
+        this.finBudgetsDataSourceId = id;
+    }
+
+    public String getFinNetworthDataSourceId() {
+        return finNetworthDataSourceId;
+    }
+
+    public void setFinNetworthDataSourceId(String id) {
+        this.finNetworthDataSourceId = id;
+    }
+
+    public String getFinTransactionsDataSourceId() {
+        return finTransactionsDataSourceId;
+    }
+
+    public void setFinTransactionsDataSourceId(String id) {
+        this.finTransactionsDataSourceId = id;
     }
 
     public int getMaxAttempts() {

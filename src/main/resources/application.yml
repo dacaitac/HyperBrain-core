@@ -91,6 +91,13 @@ app:
       token: ${NOTION_TOKEN:}
       tasks-data-source-id: ${NOTION_TASKS_DATA_SOURCE_ID:1bf8bc9c5d918171b7ea000b7e326082}
       cycles-data-source-id: ${NOTION_CYCLES_DATA_SOURCE_ID:1bf8bc9c5d9181e78737000b45812f45}
+      # Finance databases mirrored by sync.finance-notion.
+      fin-accounts-data-source-id: ${NOTION_FIN_ACCOUNTS_DATA_SOURCE_ID:1c18bc9c5d91816e9d1f000b5461d965}
+      fin-categories-data-source-id: ${NOTION_FIN_CATEGORIES_DATA_SOURCE_ID:1c18bc9c5d9181bcb0de000beb1c4fe8}
+      fin-goals-data-source-id: ${NOTION_FIN_GOALS_DATA_SOURCE_ID:1c78bc9c5d9180faa330000ba7760a3b}
+      fin-budgets-data-source-id: ${NOTION_FIN_BUDGETS_DATA_SOURCE_ID:4468bc9c5d9181e08a06000bd0c959d1}
+      fin-networth-data-source-id: ${NOTION_FIN_NETWORTH_DATA_SOURCE_ID:4468bc9c5d9181f0a67d000b6411bf6a}
+      fin-transactions-data-source-id: ${NOTION_FIN_TRANSACTIONS_DATA_SOURCE_ID:1c18bc9c5d91811eb590000bb3cc205c}
       # Database ids of the same DBs (HU-14): webhook payloads may reference the parent as a
       # database_id (automations) or a data_source_id (subscription); both are matched.
       tasks-database-id: ${NOTION_TASKS_DATABASE_ID:1bf8bc9c5d91812b8c97e5e6450858aa}

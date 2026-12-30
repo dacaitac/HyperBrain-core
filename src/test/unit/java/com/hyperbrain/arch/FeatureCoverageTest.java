@@ -39,6 +39,7 @@ import static com.hyperbrain.shared.features.Feature.LLM_PROPOSAL;
 import static com.hyperbrain.shared.features.Feature.MANUAL_SLEEP_SCORE;
 import static com.hyperbrain.shared.features.Feature.MORNING_DISPATCH;
 import static com.hyperbrain.shared.features.Feature.APPLE_LINK_TOOL;
+import static com.hyperbrain.shared.features.Feature.FINANCE_NOTION_SYNC;
 import static com.hyperbrain.shared.features.Feature.NOTION_BACKFILL_ENDPOINT;
 import static com.hyperbrain.shared.features.Feature.NOTION_FINGERPRINT_TOOL;
 import static com.hyperbrain.shared.features.Feature.NOTION_INBOUND;
@@ -89,6 +90,8 @@ class FeatureCoverageTest {
         Map.entry("NotionFingerprintController", Set.of(NOTION_FINGERPRINT_TOOL)),
         Map.entry("AppleLinkService", Set.of(APPLE_LINK_TOOL)),
         Map.entry("AppleLinkController", Set.of(APPLE_LINK_TOOL)),
+        Map.entry("FinanceSyncService", Set.of(FINANCE_NOTION_SYNC)),
+        Map.entry("FinanceSyncScheduler", Set.of(FINANCE_NOTION_SYNC)),
         Map.entry("TimeBlockExpiryScheduler", Set.of(TIME_BLOCK_EXPIRY)),
         Map.entry("OverdueSweepScheduler", Set.of(OVERDUE_SWEEP)),
         Map.entry("PriorityTickScheduler", Set.of(PRIORITY_HOURLY_TICK)),
