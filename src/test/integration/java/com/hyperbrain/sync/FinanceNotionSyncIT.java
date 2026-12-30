@@ -11,6 +11,7 @@ import com.hyperbrain.sync.domain.NotionApiException;
 import com.hyperbrain.sync.domain.NotionPageNotFoundException;
 import com.hyperbrain.sync.domain.model.FinanceEntity;
 import com.hyperbrain.sync.domain.port.out.NotionPort;
+import com.hyperbrain.sync.domain.port.out.SyncMappingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,12 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -189,6 +196,7 @@ class FinanceNotionSyncIT {
     @Autowired private FinanceSyncService sync;
     @Autowired private FakeNotion notion;
     @Autowired private JdbcTemplate jdbc;
+    @MockitoSpyBean private SyncMappingRepository mappings;
 
     private String account;
     private String parentCategory;
@@ -348,6 +356,16 @@ class FinanceNotionSyncIT {
         assertThat(notion.property(expense, "Type").path("select").path("name").asText()).isEqualTo("Expense");
         assertThat(row()).containsEntry("type", "EXPENSE");
         assertThat(transactions().changes()).isZero();
+    }
+
+    @Test
+    @DisplayName("resolves relations from the links read once, never one query per relation")
+    void reads_the_links_once_per_pass() {
+        sync.reconcile();
+        sync.reconcile();
+
+        verify(mappings, never()).findByExternalSystemAndId(anyString(), anyString());
+        verify(mappings, never()).findByExternalSystemAndLocalId(anyString(), any());
     }
 
     @Test

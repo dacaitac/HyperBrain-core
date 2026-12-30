@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +106,8 @@ public class FinanceSyncService {
     /** Runs one pass over every table that has a Notion database configured. */
     public synchronized Map<FinanceEntity, Summary> reconcile() {
         Map<FinanceEntity, Summary> result = new LinkedHashMap<>();
+        // Relations are resolved for every row, so the links are read once per pass, not per relation.
+        Links links = links();
         for (FinanceEntity entity : FinanceEntity.values()) {
             String dataSourceId = dataSourceId(entity);
             if (dataSourceId == null || dataSourceId.isBlank()) {
@@ -113,7 +116,7 @@ public class FinanceSyncService {
             Summary summary = new Summary();
             result.put(entity, summary);
             try {
-                reconcile(entity, dataSourceId, summary);
+                reconcile(entity, dataSourceId, links, summary);
             } catch (RuntimeException ex) {
                 summary.failed++;
                 log.error("Finance sync of {} aborted; retried on the next pass", entity.table(), ex);
@@ -129,7 +132,7 @@ public class FinanceSyncService {
         return result;
     }
 
-    private void reconcile(FinanceEntity entity, String dataSourceId, Summary summary) {
+    private void reconcile(FinanceEntity entity, String dataSourceId, Links links, Summary summary) {
         // Pages first: a failed or partial read throws here, before anything is judged missing.
         Map<String, JsonNode> pages = new LinkedHashMap<>();
         for (String json : notion.queryAllPages(dataSourceId)) {
@@ -156,19 +159,19 @@ public class FinanceSyncService {
                 goneInNotion.add(mapping);
             } else {
                 guard(entity, mapping.externalId(), summary,
-                    () -> merge(entity, mapping, page, row, options, summary));
+                    () -> merge(entity, mapping, page, row, options, links, summary));
             }
         }
         delete(entity, goneInNotion, goneInDatabase, summary);
         pages.forEach((pageId, page) -> guard(entity, pageId, summary,
-            () -> importPage(entity, pageId, page, summary)));
+            () -> importPage(entity, pageId, page, links, summary)));
         rows.forEach((localId, row) -> guard(entity, localId.toString(), summary,
-            () -> exportRow(entity, dataSourceId, localId, row, options, summary)));
+            () -> exportRow(entity, dataSourceId, localId, row, options, links, summary)));
     }
 
     private void merge(FinanceEntity entity, SyncMapping mapping, JsonNode page, Map<String, String> row,
-                       Map<String, List<String>> options, Summary summary) {
-        Map<String, String> remote = codec.read(entity, page, this::localId);
+                       Map<String, List<String>> options, Links links, Summary summary) {
+        Map<String, String> remote = codec.read(entity, page, links::localId);
         Map<String, String> base = baseline(mapping);
         Map<String, String> newBase = new LinkedHashMap<>(base);
         Map<String, String> pull = new LinkedHashMap<>();
@@ -197,7 +200,7 @@ public class FinanceSyncService {
             push.putIfAbsent(column, pull.getOrDefault(column, row.get(column)));
         }
         if (!push.isEmpty()) {
-            Map<String, Object> props = codec.write(entity, push, options, this::externalId);
+            Map<String, Object> props = codec.write(entity, push, options, links::externalId);
             if (!props.isEmpty()) {
                 notion.updatePage(mapping.externalId(), props);
                 summary.pushed++;
@@ -215,8 +218,9 @@ public class FinanceSyncService {
         }
     }
 
-    private void importPage(FinanceEntity entity, String pageId, JsonNode page, Summary summary) {
-        Map<String, String> values = codec.read(entity, page, this::localId);
+    private void importPage(FinanceEntity entity, String pageId, JsonNode page, Links links,
+                            Summary summary) {
+        Map<String, String> values = codec.read(entity, page, links::localId);
         for (Field field : entity.fields()) {
             if (values.get(field.column()) == null && field.defaultValue() != null) {
                 values.put(field.column(), field.defaultValue());
@@ -236,18 +240,20 @@ public class FinanceSyncService {
             records.insert(entity, localId, userId, values);
             mappings.insert(mapped(UUID.randomUUID(), localId, pageId, entity, values));
         });
+        links.add(pageId, localId);
         summary.imported++;
     }
 
     private void exportRow(FinanceEntity entity, String dataSourceId, UUID localId, Map<String, String> row,
-                           Map<String, List<String>> options, Summary summary) {
+                           Map<String, List<String>> options, Links links, Summary summary) {
         Map<String, String> present = new LinkedHashMap<>(row);
         present.values().removeIf(Objects::isNull);
-        Map<String, Object> props = codec.write(entity, present, options, this::externalId);
+        Map<String, Object> props = codec.write(entity, present, options, links::externalId);
         // A property the database does not have would make Notion reject the whole page.
         props.keySet().retainAll(options.keySet());
         String pageId = NotionPageParser.normalizeId(notion.createPage(dataSourceId, props));
         mappings.insert(mapped(UUID.randomUUID(), localId, pageId, entity, row));
+        links.add(pageId, localId);
         summary.exported++;
     }
 
@@ -305,12 +311,29 @@ public class FinanceSyncService {
         }
     }
 
-    private Optional<UUID> localId(String table, String pageId) {
-        return mappings.findByExternalSystemAndId(NOTION, pageId).map(SyncMapping::localId);
+    private Links links() {
+        Links links = new Links(new HashMap<>(), new HashMap<>());
+        for (FinanceEntity entity : FinanceEntity.values()) {
+            records.findMappings(entity).forEach(m -> links.add(m.externalId(), m.localId()));
+        }
+        return links;
     }
 
-    private Optional<String> externalId(String table, UUID localId) {
-        return mappings.findByExternalSystemAndLocalId(NOTION, localId).map(SyncMapping::externalId);
+    /** The page of each row and the row of each page, across the finance tables. */
+    private record Links(Map<String, UUID> byPage, Map<UUID, String> byRow) {
+
+        private void add(String pageId, UUID localId) {
+            byPage.put(pageId, localId);
+            byRow.put(localId, pageId);
+        }
+
+        private Optional<UUID> localId(String table, String pageId) {
+            return Optional.ofNullable(byPage.get(pageId));
+        }
+
+        private Optional<String> externalId(String table, UUID localId) {
+            return Optional.ofNullable(byRow.get(localId));
+        }
     }
 
     private Map<String, List<String>> options(String dataSourceId) {
