@@ -52,6 +52,8 @@ class FinanceNotionSyncIT {
         registry.add("app.features.sync.notion-inbound.enabled", () -> "true");
         registry.add("app.features.sync.notion-outbound.enabled", () -> "true");
         registry.add("app.features.sync.finance-notion.enabled", () -> "true");
+        // Passes are run by hand here; the one the application asks for on start never fires.
+        registry.add("app.features.sync.finance-notion.debounce-ms", () -> "3600000");
         registry.add("app.features.sync.finance-notion.max-deletes-per-pass", () -> "3");
         registry.add("app.sync.notion.token", () -> "test-token");
         registry.add("app.sync.notion.fin-accounts-data-source-id", () -> ACCOUNTS);

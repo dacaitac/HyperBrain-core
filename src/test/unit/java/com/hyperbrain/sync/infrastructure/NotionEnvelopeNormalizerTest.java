@@ -32,7 +32,19 @@ class NotionEnvelopeNormalizerTest {
         properties.setTasksDatabaseId(TASKS_DB);
         properties.setCyclesDataSourceId(CYCLES_DS);
         properties.setCyclesDatabaseId(CYCLES_DB);
+        properties.setFinTransactionsDataSourceId("1c18bc9c5d91811eb590000bb3cc205c");
         normalizer = new NotionEnvelopeNormalizer(properties);
+    }
+
+    @Test
+    @DisplayName("tells a finance page by its data source, and nothing else")
+    void recognizes_finance_pages() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+
+        assertThat(normalizer.concernsFinance(mapper.readTree(
+            "{\"payload\":{\"data\":{\"parent\":{\"data_source_id\":\"1c18bc9c-5d91-811e-b590-000bb3cc205c\"}}}}"))).isTrue();
+        assertThat(normalizer.concernsFinance(mapper.readTree(
+            "{\"payload\":{\"data\":{\"parent\":{\"data_source_id\":\"" + TASKS_DS + "\"}}}}"))).isFalse();
     }
 
     @Test

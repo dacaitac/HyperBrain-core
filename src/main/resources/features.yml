@@ -53,11 +53,13 @@ app:
         listen-enabled: true
         poll-interval-ms: 30000
         batch-size: 50
-      # Two-way sync of the finance tables with their Notion databases: every pass reads both sides
-      # in full and applies what changed since the previous one.
+      # Two-way sync of the finance tables with their Notion databases. A pass reads both sides in
+      # full and applies what changed since the previous one; it runs when a Notion webhook reports
+      # a finance page and when the application starts.
       finance-notion:
         enabled: false
-        poll-interval-ms: 120000
+        debounce-ms: 5000
+        retry-ms: 60000
         # Transactions dated before this are never imported.
         since: 2026-01-01
         # A pass that would delete more records of one table than this deletes none and reports it.

@@ -91,7 +91,7 @@ class FeatureCoverageTest {
         Map.entry("AppleLinkService", Set.of(APPLE_LINK_TOOL)),
         Map.entry("AppleLinkController", Set.of(APPLE_LINK_TOOL)),
         Map.entry("FinanceSyncService", Set.of(FINANCE_NOTION_SYNC)),
-        Map.entry("FinanceSyncScheduler", Set.of(FINANCE_NOTION_SYNC)),
+        Map.entry("FinanceSyncTrigger", Set.of(FINANCE_NOTION_SYNC)),
         Map.entry("TimeBlockExpiryScheduler", Set.of(TIME_BLOCK_EXPIRY)),
         Map.entry("OverdueSweepScheduler", Set.of(OVERDUE_SWEEP)),
         Map.entry("PriorityTickScheduler", Set.of(PRIORITY_HOURLY_TICK)),

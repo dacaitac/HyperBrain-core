@@ -12,6 +12,7 @@ import com.hyperbrain.sync.domain.model.SentinelEvent;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -44,6 +45,7 @@ public class SqsConsumer {
     private final SyncEventIngestionService ingestionService;
     private final NotionEnvelopeNormalizer notionNormalizer;
     private final FeatureFlags features;
+    private FinanceSyncTrigger financeSync;
 
     public SqsConsumer(
         ObjectMapper objectMapper,
@@ -57,11 +59,21 @@ public class SqsConsumer {
         this.features = features;
     }
 
+    /** Present only while the finance sync is switched on. */
+    @Autowired(required = false)
+    void setFinanceSync(FinanceSyncTrigger financeSync) {
+        this.financeSync = financeSync;
+    }
+
     @SqsListener("${spring.cloud.aws.sqs.queues.sync-events}")
     public void onMessage(String body) {
         JsonNode root = parse(body);
         if (NOTION_SOURCE_SYSTEM.equals(root.path("source_system").asText())) {
             if (isDisabled(Feature.NOTION_INBOUND)) {
+                return;
+            }
+            if (financeSync != null && notionNormalizer.concernsFinance(root)) {
+                financeSync.request();
                 return;
             }
             notionNormalizer.normalize(root).ifPresent(event -> {

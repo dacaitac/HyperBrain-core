@@ -13,6 +13,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Normalizes a {@code NotionWebhookEnvelope} (AsyncAPI v1.4.0) into the pipeline's
@@ -41,6 +42,17 @@ public class NotionEnvelopeNormalizer {
 
     public NotionEnvelopeNormalizer(NotionSyncProperties properties) {
         this.properties = properties;
+    }
+
+    /** Whether the delivery is about a page of one of the finance databases. */
+    public boolean concernsFinance(JsonNode envelope) {
+        Set<String> candidates = parentCandidates(envelope.path("payload"));
+        return Stream.of(properties.getFinAccountsDataSourceId(), properties.getFinCategoriesDataSourceId(),
+                properties.getFinGoalsDataSourceId(), properties.getFinBudgetsDataSourceId(),
+                properties.getFinNetworthDataSourceId(), properties.getFinTransactionsDataSourceId())
+            .filter(id -> id != null && !id.isBlank())
+            .map(NotionPageParser::normalizeId)
+            .anyMatch(candidates::contains);
     }
 
     /**

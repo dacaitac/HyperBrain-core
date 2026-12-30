@@ -61,13 +61,16 @@ public record FeaturesProperties(
      * writes to; anything else is ignored.
      */
     /**
+     * @param debounceMs        wait after a change before the pass, so a burst shares one
+     * @param retryMs           base wait before repeating a pass with failures
      * @param since             transactions older than this are never imported
      * @param maxDeletesPerPass a pass that would delete more records of one table deletes none
      */
-    public record FinanceNotion(boolean enabled, long pollIntervalMs, LocalDate since, int maxDeletesPerPass) {
+    public record FinanceNotion(boolean enabled, long debounceMs, long retryMs, LocalDate since, int maxDeletesPerPass) {
 
         public FinanceNotion {
-            requirePositive("sync.finance-notion.poll-interval-ms", pollIntervalMs);
+            requirePositive("sync.finance-notion.debounce-ms", debounceMs);
+            requirePositive("sync.finance-notion.retry-ms", retryMs);
             requirePositive("sync.finance-notion.max-deletes-per-pass", maxDeletesPerPass);
             Objects.requireNonNull(since, "sync.finance-notion.since is missing");
         }
